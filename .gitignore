@@ -19,7 +19,7 @@ dist-ssr
 !.env.example
 
 # Runtime form submission records
-data/
+/data/
 
 # Editor & OS
 .vscode/*
