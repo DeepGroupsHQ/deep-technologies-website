@@ -3,7 +3,6 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
-  Clock,
   Code2,
   Compass,
   Eye,
@@ -16,7 +15,8 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClientChecklistSection } from '../components/ClientChecklistSection';
-import { PageTransition, RevealBlock } from '../components/MotionPrimitives';
+import { DeliveryTimelineSection } from '../components/DeliveryTimelineSection';
+import { PageTransition } from '../components/MotionPrimitives';
 import { PageHero } from '../components/PageHero';
 import { PROCESS_STEPS, PROCESS_TARGET_TIMELINE } from '../data/siteData';
 import { usePageSEO } from '../hooks/usePageSEO';
@@ -35,9 +35,9 @@ const STAGE_ICONS = [
 
 export function ProcessPage() {
   usePageSEO({
-    title: 'Our Development Process',
+    title: 'Development Process',
     description:
-      'Follow our 9-step website development process: Client Enquiry, Requirements Discussion, Project Planning, UI/UX Design, Website Development, Testing & Quality Check, Client Review, Deployment, and Final Handover.',
+      'Follow our structured website development workflow from initial enquiry to live deployment and handover.',
   });
 
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -47,19 +47,19 @@ export function ProcessPage() {
   return (
     <PageTransition>
       <PageHero seed={6612}>
-        <p className="text-xs font-medium tracking-[0.16em] text-[#21C5E8]">
-          Our Development Process · {PROCESS_TARGET_TIMELINE}
+        <p className="text-xs font-semibold tracking-[0.16em] text-theme-accent-text">
+          Development Process · {PROCESS_TARGET_TIMELINE}
         </p>
-        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.1] tracking-tight text-white">
+        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.1] tracking-tight text-theme-heading">
           Nine clear steps from enquiry to launch.
         </h1>
-        <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#C8D2DF]/82 sm:text-lg">
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-theme-secondary sm:text-lg">
           Every website follows a transparent, repeatable workflow—so you always know what comes
-          next, what we need from you, and when milestones are due.
+          next and when milestones are due.
         </p>
       </PageHero>
 
-      <section className="bg-[#020817] py-16 sm:py-24">
+      <section className="bg-theme-bg py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div
             role="tablist"
@@ -76,28 +76,30 @@ export function ProcessPage() {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setSelectedIndex(idx)}
-                  className={`rounded-xl border p-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#21C5E8] ${
+                  className={`rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent ${
                     isSelected
-                      ? 'border-[#168BFF] bg-[#168BFF]/15'
-                      : 'border-[#C8D2DF]/14 bg-[#050f22]/70 hover:border-[#21C5E8]/45'
+                      ? 'border-theme-accent bg-theme-accent-soft'
+                      : 'border-theme-border bg-theme-card hover:border-theme-accent/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`font-mono text-xs tabular-nums ${
-                        isSelected ? 'text-[#21C5E8]' : 'text-[#C8D2DF]/55'
+                        isSelected ? 'text-theme-accent-text' : 'text-theme-secondary'
                       }`}
                     >
                       {step.number}
                     </span>
                     <StepIcon
-                      className={`h-4 w-4 ${isSelected ? 'text-[#21C5E8]' : 'text-[#C8D2DF]/55'}`}
+                      className={`h-4 w-4 ${
+                        isSelected ? 'text-theme-accent-text' : 'text-theme-secondary'
+                      }`}
                       aria-hidden="true"
                     />
                   </div>
                   <div
                     className={`mt-2 font-display text-xs font-semibold leading-snug ${
-                      isSelected ? 'text-white' : 'text-[#C8D2DF]/85'
+                      isSelected ? 'text-theme-heading' : 'text-theme-primary'
                     }`}
                   >
                     {step.title}
@@ -107,41 +109,41 @@ export function ProcessPage() {
             })}
           </div>
 
-          <div className="mt-8 overflow-hidden rounded-2xl border border-[#C8D2DF]/15 bg-[#050f22] p-7 sm:p-10">
+          <div className="surface-card mt-8 rounded-2xl p-7 sm:p-10">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
               <div className="lg:col-span-6">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#168BFF]/35 bg-[#168BFF]/12 text-[#21C5E8]">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-theme-accent/35 bg-theme-accent-soft text-theme-accent-text">
                     <ActiveIcon className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <p className="font-mono text-xs tabular-nums text-[#21C5E8]">
+                  <p className="font-mono text-xs tabular-nums text-theme-accent-text">
                     Stage {activeStep.number} of 09
                   </p>
                 </div>
-                <h2 className="mt-4 font-display text-3xl font-bold text-white">
+                <h2 className="mt-4 font-display text-3xl font-bold text-theme-heading">
                   {activeStep.title}
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-[#C8D2DF]/84">
+                <p className="mt-4 text-base leading-relaxed text-theme-secondary">
                   {activeStep.summary}
                 </p>
-                <div className="mt-6 border-t border-[#C8D2DF]/12 pt-5">
-                  <p className="text-xs font-medium text-[#C8D2DF]/60">Primary Deliverable</p>
-                  <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-white">
-                    <CheckCircle2 className="h-4 w-4 text-[#21C5E8]" aria-hidden="true" />
+                <div className="mt-6 border-t border-theme-border pt-5">
+                  <p className="text-xs font-medium text-theme-secondary">Primary Deliverable</p>
+                  <p className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-theme-heading">
+                    <CheckCircle2 className="h-4 w-4 text-theme-accent-text" aria-hidden="true" />
                     <span>{activeStep.deliverable}</span>
                   </p>
                 </div>
               </div>
 
-              <div className="lg:col-span-6 lg:border-l lg:border-[#C8D2DF]/12 lg:pl-10">
-                <p className="text-xs font-medium tracking-wide text-[#C8D2DF]/60">
-                  Key Activities in This Stage
+              <div className="lg:col-span-6 lg:border-l lg:border-theme-border lg:pl-10">
+                <p className="text-xs font-semibold tracking-wide text-theme-secondary">
+                  Key Activities
                 </p>
-                <ul className="mt-4 space-y-3.5 text-sm text-[#C8D2DF]/88 sm:text-base">
+                <ul className="mt-4 space-y-3 text-sm text-theme-primary sm:text-base">
                   {activeStep.activities.map((activity) => (
                     <li key={activity} className="flex items-start gap-3">
                       <Check
-                        className="mt-1 h-4 w-4 shrink-0 text-[#21C5E8]"
+                        className="mt-1 h-4 w-4 shrink-0 text-theme-accent-text"
                         aria-hidden="true"
                       />
                       <span>{activity}</span>
@@ -152,77 +154,25 @@ export function ProcessPage() {
             </div>
           </div>
 
-          <div className="mt-16 divide-y divide-[#C8D2DF]/12 border-y border-[#C8D2DF]/12">
-            {PROCESS_STEPS.map((step, idx) => {
-              const RowIcon = STAGE_ICONS[idx] ?? ClipboardList;
-              return (
-                <RevealBlock
-                  key={step.number}
-                  delay={idx * 0.025}
-                  className="grid grid-cols-1 gap-4 py-6 md:grid-cols-12 md:items-center"
-                >
-                  <div className="flex items-center gap-3 md:col-span-1">
-                    <span className="font-mono text-xs tabular-nums text-[#21C5E8]">
-                      {step.number}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 md:col-span-3">
-                    <RowIcon className="h-4 w-4 shrink-0 text-[#21C5E8]" aria-hidden="true" />
-                    <span className="font-display text-lg font-semibold text-white">
-                      {step.title}
-                    </span>
-                  </div>
-                  <div className="text-sm leading-relaxed text-[#C8D2DF]/78 md:col-span-5">
-                    {step.summary}
-                  </div>
-                  <div className="text-xs text-[#C8D2DF]/65 md:col-span-3 md:text-right">
-                    {step.deliverable}
-                  </div>
-                </RevealBlock>
-              );
-            })}
-          </div>
-
-          <RevealBlock className="mt-12 rounded-2xl border border-[#C8D2DF]/16 bg-[#061024]/70 p-6 sm:p-8">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#21C5E8]/30 bg-[#21C5E8]/10 text-[#21C5E8]">
-                <Clock className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <h3 className="font-display text-lg font-semibold text-white">
-                  Delivery Target: {PROCESS_TARGET_TIMELINE}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#C8D2DF]/82">
-                  The standard Business Website target is{' '}
-                  <strong className="font-semibold text-white">
-                    7–14 working days, subject to scope, timely submission of required content,
-                    approvals, and advance payment
-                  </strong>
-                  . Corporate sites, e-commerce stores, and custom web applications receive a
-                  tailored schedule during Project Planning.
-                </p>
-              </div>
-            </div>
-          </RevealBlock>
-
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Link
               to="/contact"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#168BFF] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#21C5E8] hover:text-[#010611]"
+              className="theme-btn-primary inline-flex items-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold transition-colors"
             >
-              <span>Start Step 01: Client Enquiry</span>
+              <span>Start Your Project</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
               to="/pricing"
-              className="inline-flex items-center rounded-lg border border-[#C8D2DF]/22 px-6 py-3 text-sm font-semibold text-white transition-colors hover:border-[#21C5E8]/60 hover:bg-white/[0.04]"
+              className="theme-btn-secondary inline-flex items-center rounded-lg px-6 py-3 text-sm font-semibold transition-colors"
             >
-              Review Pricing &amp; Packages
+              View Pricing
             </Link>
           </div>
         </div>
       </section>
 
+      <DeliveryTimelineSection variant="obsidian" />
       <ClientChecklistSection />
     </PageTransition>
   );

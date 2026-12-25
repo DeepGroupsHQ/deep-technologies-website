@@ -357,29 +357,29 @@ export function WebsiteCostEstimator() {
     <section
       id="cost-estimator"
       aria-labelledby="cost-estimator-heading"
-      className="border-t border-[#C8D2DF]/10 bg-[#020817] py-16 sm:py-24"
+      className="border-t border-theme-border bg-theme-bg py-16 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium tracking-[0.16em] text-[#21C5E8]">
+            <p className="text-xs font-semibold tracking-[0.16em] text-theme-accent-text">
               Interactive Cost Estimator
             </p>
             <h2
               id="cost-estimator-heading"
-              className="mt-2 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl"
+              className="mt-2 font-display text-3xl font-bold tracking-tight text-theme-heading sm:text-4xl"
             >
-              Calculate an instant website quote.
+              Calculate an indicative website quote.
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/80 sm:text-base">
+            <p className="mt-3 text-sm leading-relaxed text-theme-secondary sm:text-base">
               Pick your starting website type, adjust the number of pages, and toggle optional
-              add-ons to see an estimated cost, payment split, and delivery target immediately.
+              add-ons to see an estimated cost, payment split, and delivery target.
             </p>
           </div>
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-[#C8D2DF]/22 px-4 py-2 text-xs font-semibold text-[#C8D2DF] transition-colors hover:border-[#21C5E8]/60 hover:text-white sm:self-auto"
+            className="theme-btn-secondary inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg px-4 py-2 text-xs font-semibold sm:self-auto"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Reset Estimator</span>
@@ -392,10 +392,10 @@ export function WebsiteCostEstimator() {
             {/* Step 1: Website Type */}
             <div className="surface-card rounded-2xl p-6 sm:p-7">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="font-display text-lg font-semibold text-white">
+                <h3 className="font-display text-lg font-semibold text-theme-heading">
                   1. Choose Website Type
                 </h3>
-                <span className="font-mono text-xs text-[#21C5E8]">Base package</span>
+                <span className="font-mono text-xs text-theme-accent-text">Base package</span>
               </div>
 
               <div
@@ -412,31 +412,31 @@ export function WebsiteCostEstimator() {
                       role="radio"
                       aria-checked={selected}
                       onClick={() => handleSelectPackage(pkg)}
-                      className={`flex flex-col rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#21C5E8] ${
+                      className={`flex flex-col rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent ${
                         selected
-                          ? 'border-[#168BFF] bg-[#168BFF]/15'
-                          : 'border-[#C8D2DF]/14 bg-[#030b1c]/80 hover:border-[#21C5E8]/45'
+                          ? 'border-theme-accent bg-theme-accent-soft'
+                          : 'border-theme-border bg-theme-bg hover:border-theme-accent/60'
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="font-display text-sm font-semibold text-white">
+                        <span className="font-display text-sm font-semibold text-theme-heading">
                           {pkg.label}
                         </span>
-                        <span className="font-mono text-xs font-semibold tabular-nums text-[#21C5E8]">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-theme-accent-text">
                           {pkg.price !== null ? formatINR(pkg.price) : 'Custom'}
                         </span>
                       </div>
-                      <span className="mt-1.5 text-xs leading-relaxed text-[#C8D2DF]/72">
+                      <span className="mt-1.5 text-xs leading-relaxed text-theme-secondary">
                         {pkg.note}
                       </span>
-                      <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#C8D2DF]/60">
+                      <div className="mt-2.5 flex items-center justify-between text-[11px] text-theme-secondary">
                         <span>
                           {pkg.price !== null
                             ? `Up to ${pkg.includedPages} ${pkg.includedPages === 1 ? 'page' : 'pages'}`
                             : 'Tailored scope'}
                         </span>
                         {pkg.popular && (
-                          <span className="font-semibold uppercase tracking-wider text-[#21C5E8]">
+                          <span className="font-semibold uppercase tracking-wider text-theme-accent-text">
                             Popular
                           </span>
                         )}
@@ -451,10 +451,10 @@ export function WebsiteCostEstimator() {
             <div className="surface-card rounded-2xl p-6 sm:p-7">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="font-display text-lg font-semibold text-white">
+                  <h3 className="font-display text-lg font-semibold text-theme-heading">
                     2. Number of Pages
                   </h3>
-                  <p className="mt-1 text-xs text-[#C8D2DF]/72">
+                  <p className="mt-1 text-xs text-theme-secondary">
                     {activePackage.price !== null
                       ? `${activePackage.label} includes up to ${activePackage.includedPages} ${
                           activePackage.includedPages === 1 ? 'page' : 'pages'
@@ -469,13 +469,13 @@ export function WebsiteCostEstimator() {
                     aria-label="Decrease page count"
                     disabled={clampedPageCount <= activePackage.minPages}
                     onClick={() => setPageCount((c) => Math.max(activePackage.minPages, c - 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#C8D2DF]/22 bg-[#030b1c] text-white transition-colors hover:border-[#21C5E8]/60 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-theme-border bg-theme-bg text-theme-heading transition-colors hover:border-theme-accent disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Minus className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <span
                     aria-live="polite"
-                    className="min-w-[3.5rem] text-center font-display text-2xl font-bold tabular-nums text-white"
+                    className="min-w-[3.5rem] text-center font-display text-2xl font-bold tabular-nums text-theme-heading"
                   >
                     {clampedPageCount}
                   </span>
@@ -484,7 +484,7 @@ export function WebsiteCostEstimator() {
                     aria-label="Increase page count"
                     disabled={clampedPageCount >= 20}
                     onClick={() => setPageCount((c) => Math.min(20, c + 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#C8D2DF]/22 bg-[#030b1c] text-white transition-colors hover:border-[#21C5E8]/60 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-theme-border bg-theme-bg text-theme-heading transition-colors hover:border-theme-accent disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -503,9 +503,9 @@ export function WebsiteCostEstimator() {
                   step={1}
                   value={clampedPageCount}
                   onChange={(e) => setPageCount(Number(e.target.value))}
-                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#C8D2DF]/20 accent-[#168BFF]"
+                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-theme-border accent-[#0866CC]"
                 />
-                <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-[#C8D2DF]/58">
+                <div className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-theme-secondary">
                   <span>
                     {activePackage.minPages} {activePackage.minPages === 1 ? 'page' : 'pages'}
                   </span>
@@ -522,14 +522,14 @@ export function WebsiteCostEstimator() {
             {/* Step 3: Optional Add-ons */}
             <div className="surface-card rounded-2xl p-6 sm:p-7">
               <div className="flex items-baseline justify-between gap-2">
-                <h3 className="font-display text-lg font-semibold text-white">
+                <h3 className="font-display text-lg font-semibold text-theme-heading">
                   3. Select Features &amp; Add-ons
                 </h3>
-                <span className="font-mono text-xs text-[#21C5E8]">
+                <span className="font-mono text-xs text-theme-accent-text">
                   {activeAddons.length} selected
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#C8D2DF]/72">
+              <p className="mt-1 text-xs text-theme-secondary">
                 Features already part of your selected package are marked as Included.
               </p>
 
@@ -546,23 +546,23 @@ export function WebsiteCostEstimator() {
                       aria-checked={isIncluded || isSelected}
                       disabled={isIncluded}
                       onClick={() => toggleAddon(addon)}
-                      className={`flex flex-col rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#21C5E8] ${
+                      className={`flex flex-col rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent ${
                         isIncluded
-                          ? 'cursor-default border-[#21C5E8]/35 bg-[#061830]/70'
+                          ? 'cursor-default border-theme-accent/40 bg-theme-accent-soft'
                           : isSelected
-                            ? 'border-[#168BFF] bg-[#168BFF]/14'
-                            : 'border-[#C8D2DF]/14 bg-[#030b1c]/80 hover:border-[#21C5E8]/45'
+                            ? 'border-theme-accent bg-theme-accent-soft'
+                            : 'border-theme-border bg-theme-bg hover:border-theme-accent/60'
                       }`}
                     >
                       <div className="flex w-full items-start justify-between gap-3">
-                        <span className="font-display text-sm font-semibold leading-snug text-white">
+                        <span className="font-display text-sm font-semibold leading-snug text-theme-heading">
                           {addon.label}
                         </span>
                         <span
                           className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
                             isIncluded || isSelected
-                              ? 'border-[#21C5E8] bg-[#21C5E8] text-[#010611]'
-                              : 'border-[#C8D2DF]/30 bg-transparent'
+                              ? 'border-theme-accent bg-theme-accent text-white'
+                              : 'border-theme-border bg-transparent'
                           }`}
                           aria-hidden="true"
                         >
@@ -570,22 +570,24 @@ export function WebsiteCostEstimator() {
                         </span>
                       </div>
 
-                      <span className="mt-1.5 text-xs leading-relaxed text-[#C8D2DF]/72">
+                      <span className="mt-1.5 text-xs leading-relaxed text-theme-secondary">
                         {addon.description}
                       </span>
 
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                         {isIncluded ? (
-                          <span className="font-semibold text-[#21C5E8]">Included in package</span>
+                          <span className="font-semibold text-theme-accent-text">
+                            Included in package
+                          </span>
                         ) : activePackage.price === null ? (
-                          <span className="font-medium text-[#C8D2DF]/78">Quoted in scope</span>
+                          <span className="font-medium text-theme-secondary">Quoted in scope</span>
                         ) : (
-                          <span className="font-mono font-semibold tabular-nums text-[#21C5E8]">
+                          <span className="font-mono font-semibold tabular-nums text-theme-accent-text">
                             +{formatINR(addon.price)} est.
                           </span>
                         )}
                         {addon.externalNote && (
-                          <span className="text-[10px] text-[#C8D2DF]/58">Fees separate</span>
+                          <span className="text-[10px] text-theme-secondary">Fees separate</span>
                         )}
                       </div>
                     </button>
@@ -600,71 +602,64 @@ export function WebsiteCostEstimator() {
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.45 }}
-            aria-label="Instant quote summary"
+            transition={{ duration: 0.4 }}
+            aria-label="Indicative quote summary"
             className="lg:sticky lg:top-24 lg:col-span-5"
           >
-            <div className="relative overflow-hidden rounded-3xl border border-[#168BFF]/55 bg-[#06142b] p-7 shadow-[0_24px_70px_-24px_rgba(22,139,255,0.45)] sm:p-8">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#21C5E8] to-transparent"
-              />
-
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#21C5E8]">
-                Instant Estimate
+            <div className="surface-card rounded-3xl border-theme-accent/60 p-7 ring-1 ring-theme-accent/20 sm:p-8">
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-theme-accent-text">
+                Indicative Estimate
               </p>
 
-              <div className="mt-3 border-b border-[#C8D2DF]/12 pb-6">
+              <div className="mt-3 border-b border-theme-border pb-6">
                 <p
                   aria-live="polite"
-                  className="font-display text-4xl font-bold tracking-tight text-white tabular-nums sm:text-5xl"
+                  className="font-display text-4xl font-bold tracking-tight text-theme-heading tabular-nums sm:text-5xl"
                 >
                   {totalCost !== null ? formatINR(totalCost) : 'Custom Quote'}
                 </p>
-                <p className="mt-2 text-xs text-[#C8D2DF]/74">
+                <p className="mt-2 text-xs text-theme-secondary">
                   Estimated timeline:{' '}
-                  <span className="font-semibold text-white">{estimatedTimeline}</span>
+                  <span className="font-semibold text-theme-heading">{estimatedTimeline}</span>
                 </p>
               </div>
 
-              {/* Payment Split */}
               {totalCost !== null && advanceAmount !== null && remainingAmount !== null ? (
                 <div className="mt-6 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-[#168BFF]/30 bg-[#040d1e] p-4">
-                    <p className="text-[11px] text-[#C8D2DF]/68">Advance to start</p>
-                    <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">
+                  <div className="rounded-xl border border-theme-border bg-theme-bg p-4">
+                    <p className="text-[11px] text-theme-secondary">Advance to start</p>
+                    <p className="mt-1 font-display text-xl font-bold tabular-nums text-theme-heading">
                       {formatINR(advanceAmount)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#168BFF]/30 bg-[#040d1e] p-4">
-                    <p className="text-[11px] text-[#C8D2DF]/68">Before handover</p>
-                    <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">
+                  <div className="rounded-xl border border-theme-border bg-theme-bg p-4">
+                    <p className="text-[11px] text-theme-secondary">Before handover</p>
+                    <p className="mt-1 font-display text-xl font-bold tabular-nums text-theme-heading">
                       {formatINR(remainingAmount)}
                     </p>
                   </div>
                 </div>
               ) : (
-                <div className="mt-6 rounded-xl border border-[#21C5E8]/30 bg-[#040d1e] p-4 text-xs leading-relaxed text-[#C8D2DF]/82">
+                <div className="mt-6 rounded-xl border border-theme-border bg-theme-bg p-4 text-xs leading-relaxed text-theme-secondary">
                   Custom web applications are quoted after a requirements discussion outlining your
                   user workflows, APIs, and database needs.
                 </div>
               )}
 
-              {/* Itemized Breakdown */}
-              <div className="mt-6 space-y-2.5 border-t border-[#C8D2DF]/12 pt-5 text-sm">
+              <div className="mt-6 space-y-2.5 border-t border-theme-border pt-5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#C8D2DF]/84">{activePackage.label}</span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-white">
+                  <span className="text-theme-primary">{activePackage.label}</span>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-theme-heading">
                     {activePackage.price !== null ? formatINR(activePackage.price) : 'Custom'}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#C8D2DF]/84">
+                  <span className="text-theme-primary">
                     {clampedPageCount} {clampedPageCount === 1 ? 'page' : 'pages'}
                     {extraPages > 0 && activePackage.price !== null ? ` (${extraPages} extra)` : ''}
                   </span>
-                  <span className="font-mono text-xs tabular-nums text-[#C8D2DF]/80">
+                  <span className="font-mono text-xs tabular-nums text-theme-secondary">
                     {activePackage.price === null
                       ? 'In scope'
                       : extraPages > 0
@@ -675,28 +670,27 @@ export function WebsiteCostEstimator() {
 
                 {activePackage.includesStandardEssentials && (
                   <div className="flex items-center justify-between gap-4 text-xs">
-                    <span className="text-[#C8D2DF]/68">
+                    <span className="text-theme-secondary">
                       Responsive, contact form, WhatsApp, Maps, SEO &amp; 2 revisions
                     </span>
-                    <span className="shrink-0 font-semibold text-[#21C5E8]">Included</span>
+                    <span className="shrink-0 font-semibold text-theme-accent-text">Included</span>
                   </div>
                 )}
 
                 {activeAddons.map((addon) => (
                   <div key={addon.id} className="flex items-center justify-between gap-4">
-                    <span className="text-[#C8D2DF]/84">{addon.label}</span>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-white">
+                    <span className="text-theme-primary">{addon.label}</span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-theme-heading">
                       {activePackage.price !== null ? `+${formatINR(addon.price)}` : 'In scope'}
                     </span>
                   </div>
                 ))}
               </div>
 
-              {/* Actions */}
               <div className="mt-7 space-y-3">
                 <Link
                   to={contactHref}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#168BFF] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#21C5E8] hover:text-[#010611]"
+                  className="theme-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-lg px-6 py-3.5 text-sm font-semibold"
                 >
                   <span>Request This Quote</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -704,11 +698,11 @@ export function WebsiteCostEstimator() {
                 <button
                   type="button"
                   onClick={handleCopyQuote}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#C8D2DF]/25 px-5 py-2.5 text-xs font-semibold text-[#C8D2DF] transition-colors hover:border-[#21C5E8]/60 hover:text-white"
+                  className="theme-btn-secondary inline-flex w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-xs font-semibold"
                 >
                   {copied ? (
                     <>
-                      <ClipboardCheck className="h-4 w-4 text-[#21C5E8]" aria-hidden="true" />
+                      <ClipboardCheck className="h-4 w-4 text-theme-accent-text" aria-hidden="true" />
                       <span>Quote Summary Copied</span>
                     </>
                   ) : (
@@ -723,17 +717,17 @@ export function WebsiteCostEstimator() {
                     href={whatsappQuoteHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#21C5E8]/35 bg-[#21C5E8]/8 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-[#21C5E8] hover:bg-[#21C5E8]/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#21C5E8]"
+                    className="theme-btn-secondary inline-flex w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-xs font-semibold"
                   >
-                    <MessageCircle className="h-4 w-4 text-[#21C5E8]" aria-hidden="true" />
+                    <MessageCircle className="h-4 w-4 text-theme-accent-text" aria-hidden="true" />
                     <span>Send Quote via WhatsApp</span>
                   </a>
                 )}
               </div>
 
-              <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-[#C8D2DF]/12 bg-[#030b1c]/80 p-3.5 text-[11px] leading-relaxed text-[#C8D2DF]/72">
+              <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-theme-border bg-theme-bg p-3.5 text-[11px] leading-relaxed text-theme-secondary">
                 <AlertCircle
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#21C5E8]"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-theme-accent-text"
                   aria-hidden="true"
                 />
                 <span>

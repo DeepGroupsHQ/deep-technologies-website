@@ -4,32 +4,31 @@ import { RevealBlock } from './MotionPrimitives';
 
 export function DomainFeaturesSection() {
   return (
-    <section className="border-t border-[#C8D2DF]/10 bg-[#020817] py-20 sm:py-24">
+    <section className="border-t border-theme-border bg-theme-bg py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <RevealBlock className="max-w-2xl">
-          <p className="text-xs font-medium tracking-[0.14em] text-[#21C5E8]">
+          <p className="text-xs font-semibold tracking-[0.14em] text-theme-accent-text">
             Domain, Email &amp; Features
           </p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-theme-heading sm:text-4xl">
             Clear breakdown of hosting, email, and optional add-ons.
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/78 sm:text-base">
+          <p className="mt-3 text-sm leading-relaxed text-theme-secondary sm:text-base">
             Every third-party subscription and custom enhancement is clearly separated and confirmed
             in writing before implementation.
           </p>
         </RevealBlock>
 
-        {/* Infrastructure Row: Domain, Professional Email, Hosting */}
         <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
           {DOMAIN_INFRA_ITEMS.map((item, idx) => (
-            <RevealBlock key={item.id} delay={idx * 0.04}>
+            <RevealBlock key={item.id} delay={idx * 0.03}>
               <div className="surface-card flex h-full flex-col justify-between rounded-2xl p-6">
                 <div>
-                  <p className="text-xs font-medium text-[#21C5E8]">{item.costNote}</p>
-                  <h3 className="mt-2.5 font-display text-lg font-semibold text-white">
+                  <p className="text-xs font-semibold text-theme-accent-text">{item.costNote}</p>
+                  <h3 className="mt-2.5 font-display text-lg font-semibold text-theme-heading">
                     {item.title}
                   </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#C8D2DF]/78">
+                  <p className="mt-2.5 text-sm leading-relaxed text-theme-secondary">
                     {item.description}
                   </p>
                 </div>
@@ -38,13 +37,12 @@ export function DomainFeaturesSection() {
           ))}
         </div>
 
-        {/* Optional Website Features */}
         <div className="mt-12">
-          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#C8D2DF]/12 pb-4">
-            <h3 className="font-display text-xl font-semibold text-white">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-theme-border pb-4">
+            <h3 className="font-display text-xl font-semibold text-theme-heading">
               Optional Website Features
             </h3>
-            <p className="text-xs text-[#C8D2DF]/65">
+            <p className="text-xs text-theme-secondary">
               Additional costs are quoted and approved prior to implementation.
             </p>
           </div>
@@ -53,23 +51,23 @@ export function DomainFeaturesSection() {
             {OPTIONAL_FEATURES.map((feat, idx) => {
               const isAddon = feat.tier === 'Additional Cost';
               return (
-                <RevealBlock key={feat.id} delay={idx * 0.025}>
-                  <div className="flex h-full flex-col justify-between rounded-xl border border-[#C8D2DF]/12 bg-[#040d1e]/75 p-5">
+                <RevealBlock key={feat.id} delay={idx * 0.02}>
+                  <div className="surface-card flex h-full flex-col justify-between rounded-xl p-5">
                     <div>
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex items-center gap-2 text-xs font-medium">
                         {isAddon ? (
-                          <PlusCircle className="h-3.5 w-3.5 text-[#C8D2DF]/70" aria-hidden="true" />
+                          <PlusCircle className="h-3.5 w-3.5 text-theme-secondary" aria-hidden="true" />
                         ) : (
-                          <Check className="h-3.5 w-3.5 text-[#21C5E8]" aria-hidden="true" />
+                          <Check className="h-3.5 w-3.5 text-theme-accent-text" aria-hidden="true" />
                         )}
-                        <span className={isAddon ? 'text-[#C8D2DF]/72' : 'text-[#21C5E8]'}>
+                        <span className={isAddon ? 'text-theme-secondary' : 'text-theme-accent-text'}>
                           {feat.tier}
                         </span>
                       </div>
-                      <h4 className="mt-2.5 font-display text-base font-semibold text-white">
+                      <h4 className="mt-2.5 font-display text-base font-semibold text-theme-heading">
                         {feat.title}
                       </h4>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#C8D2DF]/74">
+                      <p className="mt-1.5 text-xs leading-relaxed text-theme-secondary">
                         {feat.description}
                       </p>
                     </div>
@@ -80,8 +78,8 @@ export function DomainFeaturesSection() {
           </div>
         </div>
 
-        <div className="mt-8 flex items-start gap-3 rounded-xl border border-[#C8D2DF]/14 bg-[#061024]/70 p-4 text-xs leading-relaxed text-[#C8D2DF]/80">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#21C5E8]" aria-hidden="true" />
+        <div className="mt-8 flex items-start gap-3 rounded-xl border border-theme-border bg-theme-card p-4 text-xs leading-relaxed text-theme-secondary">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-theme-accent-text" aria-hidden="true" />
           <span>
             Domain registration, hosting, professional email subscriptions, premium plugins, payment
             gateway fees, and advanced custom features are billed separately where applicable and

@@ -1,14 +1,10 @@
-import {
-  AlertCircle,
-  Mail,
-  MapPin,
-  MessageCircle,
-} from 'lucide-react';
+import { AlertCircle, Mail, MapPin, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageTransition } from '../components/MotionPrimitives';
 import { PageHero } from '../components/PageHero';
+import { useSiteContent } from '../contexts/SiteContentContext';
 import {
   ENQUIRY_SERVICE_OPTIONS,
   SITE_CONFIG,
@@ -17,12 +13,12 @@ import {
 import { usePageSEO } from '../hooks/usePageSEO';
 import { buildWhatsAppUrl, formatWhatsAppDisplay } from '../lib/whatsapp';
 
-const CONTACT_RECIPIENT_EMAIL = 'deepgrouphq@gmail.com';
 const ENQUIRY_EMAIL_SUBJECT = 'New Website Enquiry – DEEP TECHNOLOGIES';
 
 interface ContactFormState {
   name: string;
   businessName: string;
+  email: string;
   phone: string;
   service: EnquiryServiceOption;
   description: string;
@@ -71,6 +67,11 @@ function validateContactForm(form: ContactFormState): Record<string, string> {
     errors.name = 'Please enter your name.';
   }
 
+  const emailTrimmed = form.email.trim();
+  if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+    errors.email = 'Please enter a valid email address.';
+  }
+
   const phoneTrimmed = form.phone.trim();
   const digitsOnly = phoneTrimmed.replace(/\D/g, '');
   if (!phoneTrimmed) {
@@ -94,7 +95,7 @@ function validateContactForm(form: ContactFormState): Record<string, string> {
   return errors;
 }
 
-function buildMailtoUrl(form: ContactFormState): string {
+function buildMailtoUrl(form: ContactFormState, recipientEmail: string): string {
   const bodyLines = [
     'Hello DEEP TECHNOLOGIES,',
     '',
@@ -102,6 +103,7 @@ function buildMailtoUrl(form: ContactFormState): string {
     '',
     `Your name: ${form.name.trim()}`,
     `Business name: ${form.businessName.trim() || 'Not provided'}`,
+    `Email address: ${form.email.trim() || 'Not provided'}`,
     `Phone or WhatsApp: ${form.phone.trim()}`,
     `Website type: ${form.service}`,
     '',
@@ -112,26 +114,29 @@ function buildMailtoUrl(form: ContactFormState): string {
   const query = `subject=${encodeURIComponent(ENQUIRY_EMAIL_SUBJECT)}&body=${encodeURIComponent(
     bodyLines.join('\r\n')
   )}`;
-  return `mailto:${CONTACT_RECIPIENT_EMAIL}?${query}`;
+  return `mailto:${recipientEmail}?${query}`;
 }
 
 export function ContactPage() {
   usePageSEO({
     title: 'Contact Us / Start a Project',
     description:
-      'Start your website project with DEEP TECHNOLOGIES. Share your name, business name, phone or WhatsApp, website type, and project details to open a pre-filled email enquiry.',
+      'Start your website project with DEEP TECHNOLOGIES. Fill out your project details and click Send via email to open a pre-filled email draft.',
   });
+
+  const { contactInfo } = useSiteContent();
+  const recipientEmail = contactInfo.contactEmail || 'deepgrouphq@gmail.com';
 
   const [searchParams] = useSearchParams();
   const initialServiceParam = searchParams.get('service') || '';
   const initialPackageParam = searchParams.get('package') || '';
   const initialEstimateParam = searchParams.get('estimate') || '';
-
   const matchedService = mapServiceParam(initialServiceParam) ?? 'Business Website';
 
   const [form, setForm] = useState<ContactFormState>({
     name: '',
     businessName: '',
+    email: '',
     phone: '',
     service: matchedService,
     description: initialEstimateParam
@@ -171,17 +176,12 @@ export function ContactPage() {
         return next;
       });
     }
-    if (preparedMailto) {
-      setPreparedMailto(null);
-    }
+    if (preparedMailto) setPreparedMailto(null);
   };
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
+  function handleSendViaEmail(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     setErrorMessage('');
-    setPreparedMailto(null);
-
     const validationErrors = validateContactForm(form);
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors);
@@ -190,7 +190,7 @@ export function ContactPage() {
     }
 
     setFieldErrors({});
-    const mailtoUrl = buildMailtoUrl(form);
+    const mailtoUrl = buildMailtoUrl(form, recipientEmail);
     setPreparedMailto(mailtoUrl);
 
     const link = document.createElement('a');
@@ -205,326 +205,355 @@ export function ContactPage() {
     ? SITE_CONFIG.mapsEmbedUrl
     : '';
 
-  const whatsappHref = buildWhatsAppUrl(
-    'Hello DEEP TECHNOLOGIES, I would like to discuss a website project.'
-  );
-  const whatsappDisplay = formatWhatsAppDisplay();
+  const activeWhatsApp = contactInfo.whatsappNumber || '';
+  const whatsappHref = activeWhatsApp
+    ? `https://wa.me/${activeWhatsApp.replace(/\D/g, '')}?text=${encodeURIComponent(
+        'Hello DEEP TECHNOLOGIES, I would like to discuss a website project.'
+      )}`
+    : buildWhatsAppUrl('Hello DEEP TECHNOLOGIES, I would like to discuss a website project.');
+  const whatsappDisplay = activeWhatsApp
+    ? `+${activeWhatsApp.replace(/\D/g, '')}`
+    : formatWhatsAppDisplay();
 
   const inputClass =
-    'w-full rounded-lg border border-[#C8D2DF]/18 bg-[#030916] px-4 py-3 text-sm text-white placeholder-[#C8D2DF]/40 transition-colors focus:border-[#21C5E8] focus:outline-none focus:ring-2 focus:ring-[#168BFF]/30';
-  const inputErrorClass = 'border-red-400/70 focus:border-red-400 focus:ring-red-400/25';
+    'w-full rounded-lg border border-theme-border bg-theme-input px-4 py-3 text-sm text-theme-primary placeholder:text-theme-secondary/70 transition-colors focus:border-theme-accent focus:outline-none focus:ring-2 focus:ring-theme-accent/25';
+  const inputErrorClass = 'border-red-500/80 focus:border-red-500 focus:ring-red-500/20';
 
   return (
     <PageTransition>
       <PageHero seed={8816}>
-        <p className="text-xs font-medium tracking-[0.16em] text-[#21C5E8]">
+        <p className="text-xs font-medium tracking-[0.16em] text-theme-accent-text">
           Contact Us · Client Enquiry &amp; Project Request
         </p>
-        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.1] tracking-tight text-white">
+        <h1 className="mt-4 max-w-3xl font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.1] tracking-tight text-theme-heading">
           Start your website project.
         </h1>
-        <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#C8D2DF]/82 sm:text-lg">
-          Fill in your project details below to prepare an email to{' '}
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-theme-secondary sm:text-lg">
+          Share your project details below and click{' '}
+          <strong className="font-semibold text-theme-heading">Send via email ↗</strong> to open
+          your email app pre-filled for{' '}
           <a
-            href={`mailto:${CONTACT_RECIPIENT_EMAIL}?subject=${encodeURIComponent(ENQUIRY_EMAIL_SUBJECT)}`}
-            className="font-medium text-[#21C5E8] underline decoration-[#21C5E8]/40 underline-offset-4 hover:text-white"
+            href={`mailto:${recipientEmail}?subject=${encodeURIComponent(ENQUIRY_EMAIL_SUBJECT)}`}
+            className="font-medium text-theme-accent-text underline decoration-theme-accent/40 underline-offset-4 hover:text-theme-heading"
           >
-            {CONTACT_RECIPIENT_EMAIL}
-          </a>{' '}
-          in your default email app.
+            {recipientEmail}
+          </a>
+          .
         </p>
       </PageHero>
 
-      <section className="bg-[#020817] py-16 sm:py-24">
+      <section className="bg-theme-bg py-16 sm:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             {/* Form Column */}
             <div className="lg:col-span-8">
               <form
-                onSubmit={handleSubmit}
+                onSubmit={handleSendViaEmail}
                 noValidate
                 className="surface-card space-y-6 rounded-2xl p-7 sm:p-10"
               >
-                {errorMessage && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-lg border border-red-400/45 bg-red-950/40 p-4 text-sm text-red-100"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
-                    <p>{errorMessage}</p>
-                  </div>
-                )}
 
-                {preparedMailto && (
-                  <div
-                    role="status"
-                    className="flex items-start gap-3 rounded-lg border border-[#21C5E8]/45 bg-[#06152c] p-4 text-sm text-[#C8D2DF]"
-                  >
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#21C5E8]" aria-hidden="true" />
-                    <div className="space-y-1.5">
-                      <p className="font-medium text-white">
-                        Your email app should open with the enquiry filled in for{' '}
-                        {CONTACT_RECIPIENT_EMAIL}.
-                      </p>
-                      <p className="text-xs leading-relaxed text-[#C8D2DF]/80">
-                        Please review the details and send the message from your email app. If it
-                        did not open automatically,{' '}
-                        <a
-                          href={preparedMailto}
-                          className="font-semibold text-[#21C5E8] underline underline-offset-2 hover:text-white"
-                        >
-                          click here to open your email app
-                        </a>
-                        .
-                      </p>
+                  {errorMessage && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-3 rounded-lg border border-red-400/45 bg-red-950/40 p-4 text-sm text-red-100"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+                      <p>{errorMessage}</p>
+                    </div>
+                  )}
+
+                  {preparedMailto && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-3 rounded-lg border border-theme-accent/40 bg-theme-accent-soft p-4 text-sm text-theme-primary"
+                    >
+                      <Mail className="mt-0.5 h-4 w-4 shrink-0 text-theme-accent-text" aria-hidden="true" />
+                      <div className="space-y-1.5">
+                        <p className="font-semibold text-theme-heading">
+                          Your email app should open with the enquiry filled in for {recipientEmail}.
+                        </p>
+                        <p className="text-xs leading-relaxed text-theme-secondary">
+                          No email has been sent automatically—review the draft and press send in
+                          your email app. If it did not open automatically,{' '}
+                          <a
+                            href={preparedMailto}
+                            className="font-semibold text-theme-accent-text underline underline-offset-2 hover:text-theme-heading"
+                          >
+                            click here to open your email app
+                          </a>
+                          .
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Row 1: Your name & Business name */}
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="contact-name"
+                        className="mb-2 block text-sm font-medium text-theme-heading"
+                      >
+                        Your name <span className="text-theme-accent-text">*</span>
+                      </label>
+                      <input
+                        id="contact-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
+                        value={form.name}
+                        onChange={(e) => updateField('name', e.target.value)}
+                        placeholder="Your full name"
+                        className={`${inputClass} ${fieldErrors.name ? inputErrorClass : ''}`}
+                      />
+                      {fieldErrors.name && (
+                        <p id="contact-name-error" className="mt-1.5 text-xs text-red-500">
+                          {fieldErrors.name}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="contact-business"
+                        className="mb-2 block text-sm font-medium text-theme-heading"
+                      >
+                        Business name{' '}
+                        <span className="text-xs font-normal text-theme-secondary">(Optional)</span>
+                      </label>
+                      <input
+                        id="contact-business"
+                        type="text"
+                        autoComplete="organization"
+                        value={form.businessName}
+                        onChange={(e) => updateField('businessName', e.target.value)}
+                        placeholder="Company, brand, or studio name"
+                        className={inputClass}
+                      />
                     </div>
                   </div>
-                )}
 
-                {/* Row 1: Your name & Business name */}
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  {/* Row 2: Phone or WhatsApp & Website type */}
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="contact-phone"
+                        className="mb-2 block text-sm font-medium text-theme-heading"
+                      >
+                        Phone or WhatsApp <span className="text-theme-accent-text">*</span>
+                      </label>
+                      <input
+                        id="contact-phone"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                        aria-describedby={fieldErrors.phone ? 'contact-phone-error' : undefined}
+                        value={form.phone}
+                        onChange={(e) => updateField('phone', e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className={`${inputClass} ${fieldErrors.phone ? inputErrorClass : ''}`}
+                      />
+                      {fieldErrors.phone && (
+                        <p id="contact-phone-error" className="mt-1.5 text-xs text-red-500">
+                          {fieldErrors.phone}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="contact-service"
+                        className="mb-2 block text-sm font-medium text-theme-heading"
+                      >
+                        Website type <span className="text-theme-accent-text">*</span>
+                      </label>
+                      <select
+                        id="contact-service"
+                        required
+                        aria-invalid={Boolean(fieldErrors.service)}
+                        aria-describedby={fieldErrors.service ? 'contact-service-error' : undefined}
+                        value={form.service}
+                        onChange={(e) =>
+                          updateField('service', e.target.value as EnquiryServiceOption)
+                        }
+                        className={`${inputClass} ${fieldErrors.service ? inputErrorClass : ''}`}
+                      >
+                        {ENQUIRY_SERVICE_OPTIONS.map((service) => (
+                          <option key={service} value={service}>
+                            {service}
+                          </option>
+                        ))}
+                      </select>
+                      {fieldErrors.service && (
+                        <p id="contact-service-error" className="mt-1.5 text-xs text-red-500">
+                          {fieldErrors.service}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Email Address (Optional) */}
                   <div>
                     <label
-                      htmlFor="contact-name"
-                      className="mb-2 block text-sm font-medium text-white"
+                      htmlFor="contact-email"
+                      className="mb-2 block text-sm font-medium text-theme-heading"
                     >
-                      Your name <span className="text-[#21C5E8]">*</span>
+                      Email address{' '}
+                      <span className="text-xs font-normal text-theme-secondary">(Optional)</span>
                     </label>
                     <input
-                      id="contact-name"
-                      type="text"
-                      required
-                      autoComplete="name"
-                      aria-invalid={Boolean(fieldErrors.name)}
-                      aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
-                      value={form.name}
-                      onChange={(e) => updateField('name', e.target.value)}
-                      placeholder="Your full name"
-                      className={`${inputClass} ${fieldErrors.name ? inputErrorClass : ''}`}
+                      id="contact-email"
+                      type="email"
+                      autoComplete="email"
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
+                      value={form.email}
+                      onChange={(e) => updateField('email', e.target.value)}
+                      placeholder="you@example.com"
+                      className={`${inputClass} ${fieldErrors.email ? inputErrorClass : ''}`}
                     />
-                    {fieldErrors.name && (
-                      <p id="contact-name-error" className="mt-1.5 text-xs text-red-300">
-                        {fieldErrors.name}
+                    {fieldErrors.email && (
+                      <p id="contact-email-error" className="mt-1.5 text-xs text-red-500">
+                        {fieldErrors.email}
                       </p>
                     )}
                   </div>
 
+                  {/* Tell us about your project */}
                   <div>
                     <label
-                      htmlFor="contact-business"
-                      className="mb-2 block text-sm font-medium text-white"
+                      htmlFor="contact-description"
+                      className="mb-2 block text-sm font-medium text-theme-heading"
                     >
-                      Business name{' '}
-                      <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
+                      Tell us about your project <span className="text-theme-accent-text">*</span>
                     </label>
-                    <input
-                      id="contact-business"
-                      type="text"
-                      autoComplete="organization"
-                      value={form.businessName}
-                      onChange={(e) => updateField('businessName', e.target.value)}
-                      placeholder="Company, brand, or studio name"
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-
-                {/* Row 2: Phone or WhatsApp & Website type */}
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="contact-phone"
-                      className="mb-2 block text-sm font-medium text-white"
-                    >
-                      Phone or WhatsApp <span className="text-[#21C5E8]">*</span>
-                    </label>
-                    <input
-                      id="contact-phone"
-                      type="tel"
+                    <textarea
+                      id="contact-description"
+                      rows={5}
                       required
-                      autoComplete="tel"
-                      aria-invalid={Boolean(fieldErrors.phone)}
-                      aria-describedby={fieldErrors.phone ? 'contact-phone-error' : undefined}
-                      value={form.phone}
-                      onChange={(e) => updateField('phone', e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className={`${inputClass} ${fieldErrors.phone ? inputErrorClass : ''}`}
-                    />
-                    {fieldErrors.phone && (
-                      <p id="contact-phone-error" className="mt-1.5 text-xs text-red-300">
-                        {fieldErrors.phone}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="contact-service"
-                      className="mb-2 block text-sm font-medium text-white"
-                    >
-                      Website type <span className="text-[#21C5E8]">*</span>
-                    </label>
-                    <select
-                      id="contact-service"
-                      required
-                      aria-invalid={Boolean(fieldErrors.service)}
-                      aria-describedby={fieldErrors.service ? 'contact-service-error' : undefined}
-                      value={form.service}
-                      onChange={(e) =>
-                        updateField('service', e.target.value as EnquiryServiceOption)
+                      aria-invalid={Boolean(fieldErrors.description)}
+                      aria-describedby={
+                        fieldErrors.description ? 'contact-description-error' : undefined
                       }
-                      className={`${inputClass} ${fieldErrors.service ? inputErrorClass : ''}`}
-                    >
-                      {ENQUIRY_SERVICE_OPTIONS.map((service) => (
-                        <option key={service} value={service} className="bg-[#030916] text-white">
-                          {service}
-                        </option>
-                      ))}
-                    </select>
-                    {fieldErrors.service && (
-                      <p id="contact-service-error" className="mt-1.5 text-xs text-red-300">
-                        {fieldErrors.service}
+                      value={form.description}
+                      onChange={(e) => updateField('description', e.target.value)}
+                      placeholder="Share your website goals, expected pages, key features (WhatsApp, Google Maps, booking form), and any existing links..."
+                      className={`${inputClass} ${fieldErrors.description ? inputErrorClass : ''}`}
+                    />
+                    {fieldErrors.description && (
+                      <p id="contact-description-error" className="mt-1.5 text-xs text-red-500">
+                        {fieldErrors.description}
                       </p>
                     )}
                   </div>
-                </div>
 
-                {/* Tell us about your project */}
-                <div>
-                  <label
-                    htmlFor="contact-description"
-                    className="mb-2 block text-sm font-medium text-white"
-                  >
-                    Tell us about your project <span className="text-[#21C5E8]">*</span>
-                  </label>
-                  <textarea
-                    id="contact-description"
-                    rows={5}
-                    required
-                    aria-invalid={Boolean(fieldErrors.description)}
-                    aria-describedby={
-                      fieldErrors.description ? 'contact-description-error' : undefined
-                    }
-                    value={form.description}
-                    onChange={(e) => updateField('description', e.target.value)}
-                    placeholder="Share your website goals, expected pages, key features (WhatsApp, Google Maps, booking form), and any existing links..."
-                    className={`${inputClass} ${fieldErrors.description ? inputErrorClass : ''}`}
-                  />
-                  {fieldErrors.description && (
-                    <p id="contact-description-error" className="mt-1.5 text-xs text-red-300">
-                      {fieldErrors.description}
+                  <div className="space-y-3 pt-1">
+                    <button
+                      type="submit"
+                      className="inline-flex w-full items-center justify-center rounded-lg bg-yellow-400 px-7 py-3.5 text-sm font-semibold text-[#010611] transition-colors hover:bg-yellow-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-offset-2 focus-visible:ring-offset-theme-bg sm:w-auto"
+                    >
+                      Send via email ↗
+                    </button>
+                    <p className="text-xs text-theme-secondary">
+                      Opens your email app with the details filled in.
                     </p>
-                  )}
-                </div>
-
-                <div className="space-y-3 pt-1">
-                  <button
-                    type="submit"
-                    className="inline-flex w-full items-center justify-center rounded-lg bg-yellow-400 px-7 py-3.5 text-sm font-semibold text-[#010611] transition-colors hover:bg-yellow-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020817] sm:w-auto"
-                  >
-                    Send via email ↗
-                  </button>
-                  <p className="text-xs text-[#C8D2DF]/68">
-                    Opens your email app with the details filled in.
-                  </p>
-                </div>
-              </form>
+                  </div>
+                </form>
             </div>
 
             {/* Direct Channels & Location Column */}
             <aside className="space-y-6 lg:col-span-4">
               <div className="surface-card rounded-2xl p-6">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#21C5E8]/30 bg-[#21C5E8]/10 text-[#21C5E8]">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-theme-accent/30 bg-theme-accent-soft text-theme-accent-text">
                     <MessageCircle className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h2 className="font-display text-lg font-semibold text-white">WhatsApp</h2>
+                  <h2 className="font-display text-lg font-semibold text-theme-heading">WhatsApp</h2>
                 </div>
                 {whatsappHref ? (
                   <>
-                    <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/78">
+                    <p className="mt-3 text-sm leading-relaxed text-theme-secondary">
                       Connect directly via WhatsApp for quick introductory questions.
                     </p>
                     {whatsappDisplay && (
-                      <p className="mt-2 font-mono text-xs text-[#21C5E8]">{whatsappDisplay}</p>
+                      <p className="mt-2 font-mono text-xs text-theme-accent-text">
+                        {whatsappDisplay}
+                      </p>
                     )}
                     <a
                       href={whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#21C5E8]/50 bg-[#21C5E8]/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#21C5E8] hover:text-[#010611]"
+                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-600 hover:text-white dark:text-emerald-300"
                     >
                       <MessageCircle className="h-4 w-4" aria-hidden="true" />
                       <span>Chat on WhatsApp</span>
                     </a>
                   </>
                 ) : (
-                  <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/70">
+                  <p className="mt-3 text-sm leading-relaxed text-theme-secondary">
                     Direct WhatsApp chat will appear here once an official verified number is
-                    published. You can submit the enquiry form anytime.
+                    configured in site settings.
                   </p>
                 )}
               </div>
 
               <div className="surface-card rounded-2xl p-6">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#168BFF]/30 bg-[#168BFF]/10 text-[#21C5E8]">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-theme-accent/30 bg-theme-accent-soft text-theme-accent-text">
                     <Mail className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h2 className="font-display text-lg font-semibold text-white">Email</h2>
+                  <h2 className="font-display text-lg font-semibold text-theme-heading">Email</h2>
                 </div>
-                {SITE_CONFIG.contactEmail ? (
-                  <>
-                    <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/78">
-                      Reach our team directly via email for proposals or documentation.
-                    </p>
-                    <a
-                      href={`mailto:${CONTACT_RECIPIENT_EMAIL}?subject=${encodeURIComponent(
-                        ENQUIRY_EMAIL_SUBJECT
-                      )}`}
-                      className="mt-4 inline-block break-all text-sm font-semibold text-[#21C5E8] hover:text-white"
-                    >
-                      {SITE_CONFIG.contactEmail}
-                    </a>
-                  </>
-                ) : (
-                  <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/70">
-                    An official public email link will appear here once published. Please use the
-                    enquiry form alongside this panel in the meantime.
-                  </p>
-                )}
+                <p className="mt-3 text-sm leading-relaxed text-theme-secondary">
+                  Reach our team directly via email for proposals or documentation.
+                </p>
+                <a
+                  href={`mailto:${recipientEmail}?subject=${encodeURIComponent(
+                    ENQUIRY_EMAIL_SUBJECT
+                  )}`}
+                  className="mt-4 inline-block break-all text-sm font-semibold text-theme-accent-text hover:text-theme-heading"
+                >
+                  {recipientEmail}
+                </a>
               </div>
 
-              {(SITE_CONFIG.instagramUrl || SITE_CONFIG.linkedinUrl || SITE_CONFIG.githubUrl) && (
+              {(contactInfo.instagramUrl || contactInfo.linkedinUrl || contactInfo.githubUrl) && (
                 <div className="surface-card rounded-2xl p-6">
-                  <h2 className="font-display text-lg font-semibold text-white">Social Links</h2>
+                  <h2 className="font-display text-lg font-semibold text-theme-heading">
+                    Social Links
+                  </h2>
                   <div className="mt-4 flex flex-wrap gap-2.5">
-                    {SITE_CONFIG.instagramUrl && (
+                    {contactInfo.instagramUrl && (
                       <a
-                        href={SITE_CONFIG.instagramUrl}
+                        href={contactInfo.instagramUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-[#C8D2DF]/20 px-3.5 py-2 text-xs font-semibold text-[#C8D2DF] transition-colors hover:border-[#21C5E8]/60 hover:text-white"
+                        className="theme-btn-secondary rounded-lg px-3.5 py-2 text-xs font-semibold"
                       >
                         Instagram
                       </a>
                     )}
-                    {SITE_CONFIG.linkedinUrl && (
+                    {contactInfo.linkedinUrl && (
                       <a
-                        href={SITE_CONFIG.linkedinUrl}
+                        href={contactInfo.linkedinUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-[#C8D2DF]/20 px-3.5 py-2 text-xs font-semibold text-[#C8D2DF] transition-colors hover:border-[#21C5E8]/60 hover:text-white"
+                        className="theme-btn-secondary rounded-lg px-3.5 py-2 text-xs font-semibold"
                       >
                         LinkedIn
                       </a>
                     )}
-                    {SITE_CONFIG.githubUrl && (
+                    {contactInfo.githubUrl && (
                       <a
-                        href={SITE_CONFIG.githubUrl}
+                        href={contactInfo.githubUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-[#C8D2DF]/20 px-3.5 py-2 text-xs font-semibold text-[#C8D2DF] transition-colors hover:border-[#21C5E8]/60 hover:text-white"
+                        className="theme-btn-secondary rounded-lg px-3.5 py-2 text-xs font-semibold"
                       >
                         GitHub
                       </a>
@@ -535,16 +564,18 @@ export function ContactPage() {
 
               <div className="surface-card rounded-2xl p-6">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#C8D2DF]/20 bg-white/[0.04] text-[#C8D2DF]">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-theme-border bg-theme-bg text-theme-primary">
                     <MapPin className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h2 className="font-display text-lg font-semibold text-white">Office Location</h2>
+                  <h2 className="font-display text-lg font-semibold text-theme-heading">
+                    Office Location
+                  </h2>
                 </div>
-                {SITE_CONFIG.officeAddress && (
-                  <p className="mt-3 text-sm text-[#C8D2DF]/85">{SITE_CONFIG.officeAddress}</p>
+                {contactInfo.officeAddress && (
+                  <p className="mt-3 text-sm text-theme-primary">{contactInfo.officeAddress}</p>
                 )}
                 {verifiedMapsUrl ? (
-                  <div className="mt-4 overflow-hidden rounded-xl border border-[#C8D2DF]/15">
+                  <div className="mt-4 overflow-hidden rounded-xl border border-theme-border">
                     <iframe
                       title="DEEP TECHNOLOGIES verified office map"
                       src={verifiedMapsUrl}
@@ -554,7 +585,7 @@ export function ContactPage() {
                     />
                   </div>
                 ) : (
-                  <p className="mt-3 text-sm leading-relaxed text-[#C8D2DF]/70">
+                  <p className="mt-3 text-sm leading-relaxed text-theme-secondary">
                     A verified Google Maps embed will be published here once an official business
                     address is confirmed and configured.
                   </p>

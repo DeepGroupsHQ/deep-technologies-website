@@ -177,6 +177,7 @@ export function IntroOverlay({ visible, onComplete }: IntroOverlayProps) {
         <motion.div
           role="dialog"
           aria-modal="true"
+          data-fixed-dark="true"
           aria-label="DEEP TECHNOLOGIES energy initialization intro"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, scale: 1.02 }}

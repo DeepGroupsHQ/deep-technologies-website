@@ -9,6 +9,7 @@ export function DevicePreviewMockup() {
 
   return (
     <div
+      data-fixed-dark="true"
       className="relative mx-auto w-full max-w-[540px] pb-6 sm:pb-8"
       role="img"
       aria-label="Desktop and mobile responsive website preview mockup for DEEP TECHNOLOGIES"

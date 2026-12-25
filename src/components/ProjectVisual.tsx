@@ -8,7 +8,8 @@ interface ProjectVisualProps {
 export function ProjectVisual({ variant, title }: ProjectVisualProps) {
   return (
     <div
-      className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#C8D2DF]/12 bg-[#030b1a]"
+      data-fixed-dark="true"
+      className="relative aspect-[16/10] w-full overflow-hidden border-b border-theme-border bg-[#030b1a]"
       role="img"
       aria-label={`Conceptual wireframe visual for ${title}`}
     >

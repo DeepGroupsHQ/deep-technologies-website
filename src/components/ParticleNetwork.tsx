@@ -326,8 +326,8 @@ export function HeroParticleNetwork({
         </g>
       </svg>
 
-      {/* Crisp bottom platinum hairline */}
-      <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#C8D2DF]/22 to-transparent" />
+      {/* Crisp bottom hairline */}
+      <div className="absolute inset-x-0 bottom-0 h-px bg-theme-border" />
     </div>
   );
 }

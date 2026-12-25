@@ -897,6 +897,879 @@ app.post('/api/careers', async (req: Request, res: Response) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Platform Storage, Public Enquiries, Site Content & Protected Admin API
+// ---------------------------------------------------------------------------
+
+type EnquiryStatus =
+  | 'NEW'
+  | 'REVIEWED'
+  | 'CONTACTED'
+  | 'IN PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+const VALID_ENQUIRY_STATUSES: readonly EnquiryStatus[] = [
+  'NEW',
+  'REVIEWED',
+  'CONTACTED',
+  'IN PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+];
+
+const STATUS_SORT_ORDER: Record<EnquiryStatus, number> = {
+  NEW: 0,
+  REVIEWED: 1,
+  CONTACTED: 2,
+  'IN PROGRESS': 3,
+  COMPLETED: 4,
+  CANCELLED: 5,
+};
+
+interface StoredEnquiry {
+  referenceId: string;
+  type: 'project_enquiry';
+  name: string;
+  businessName: string;
+  email: string;
+  phone: string;
+  service: string;
+  budget: string;
+  description: string;
+  referenceUrl: string;
+  expectedDate: string;
+  submittedAt: string;
+  submittedAtIST: string;
+  status: EnquiryStatus;
+  adminNotes: string;
+  updatedAt: string;
+}
+
+interface AdminAuthRecord {
+  email: string;
+  passwordHash: string; // format: saltHex:hashHex via scryptSync
+  claimedAt: string;
+}
+
+interface ActivityEntry {
+  id: string;
+  message: string;
+  timestamp: string;
+}
+
+// In-memory signing key fallback when SESSION_SECRET is unset (never written to disk)
+const SESSION_SIGNING_SECRET =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
+    ? process.env.SESSION_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const revokedAdminTokenHashes = new Map<string, number>();
+
+// Auth rate limiter (max 10 attempts per 15 min per IP)
+const authRateBuckets = new Map<string, number[]>();
+const AUTH_RATE_MAX = 10;
+
+function isAuthRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const list = (authRateBuckets.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (list.length >= AUTH_RATE_MAX) {
+    authRateBuckets.set(ip, list);
+    return true;
+  }
+  list.push(now);
+  authRateBuckets.set(ip, list);
+  return false;
+}
+
+async function readJsonFile<T>(fileName: string, fallback: T): Promise<T> {
+  try {
+    const filePath = resolveDataFile(fileName);
+    const raw = await fs.readFile(filePath, 'utf8');
+    return JSON.parse(raw) as T;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return fallback;
+    throw err;
+  }
+}
+
+async function writeJsonFileAtomic(fileName: string, data: unknown): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  const filePath = resolveDataFile(fileName);
+  const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  await fs.rename(tmpPath, filePath);
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPasswordHash(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function signAdminToken(email: string): string {
+  const payload = {
+    sub: email,
+    role: 'admin',
+    exp: Date.now() + ADMIN_SESSION_TTL_MS,
+    jti: crypto.randomBytes(12).toString('hex'),
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(encodedPayload)
+    .digest('base64url');
+  return `${encodedPayload}.${signature}`;
+}
+
+function verifyAdminToken(token: string): { email: string } | null {
+  if (!token || typeof token !== 'string') return null;
+  const now = Date.now();
+  for (const [k, exp] of revokedAdminTokenHashes.entries()) {
+    if (exp <= now) revokedAdminTokenHashes.delete(k);
+  }
+  if (revokedAdminTokenHashes.has(hashToken(token))) return null;
+
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encodedPayload, sig] = parts;
+  if (!encodedPayload || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(encodedPayload)
+    .digest('base64url');
+  if (!timingSafeStringEqual(sig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as {
+      sub?: string;
+      role?: string;
+      exp?: number;
+    };
+    if (parsed.role !== 'admin' || !parsed.sub || !parsed.exp || parsed.exp <= now) {
+      return null;
+    }
+    return { email: parsed.sub };
+  } catch {
+    return null;
+  }
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const verified = verifyAdminToken(token);
+  if (!verified) {
+    res.status(401).json({ error: 'Your session has expired or is invalid. Please sign in again.' });
+    return;
+  }
+  (req as Request & { adminEmail?: string }).adminEmail = verified.email;
+  next();
+}
+
+function normalizeEnquiry(raw: Record<string, unknown>): StoredEnquiry {
+  const rawStatus = typeof raw.status === 'string' ? raw.status.toUpperCase() : 'NEW';
+  const status: EnquiryStatus = (VALID_ENQUIRY_STATUSES as readonly string[]).includes(rawStatus)
+    ? (rawStatus as EnquiryStatus)
+    : 'NEW';
+  const submittedAt = typeof raw.submittedAt === 'string' ? raw.submittedAt : new Date().toISOString();
+  return {
+    referenceId: typeof raw.referenceId === 'string' ? raw.referenceId : generateReferenceId('DT'),
+    type: 'project_enquiry',
+    name: typeof raw.name === 'string' ? raw.name : '',
+    businessName: typeof raw.businessName === 'string' ? raw.businessName : '',
+    email: typeof raw.email === 'string' ? raw.email : '',
+    phone: typeof raw.phone === 'string' ? raw.phone : '',
+    service: typeof raw.service === 'string' ? raw.service : 'Business Website',
+    budget: typeof raw.budget === 'string' ? raw.budget : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    referenceUrl: typeof raw.referenceUrl === 'string' ? raw.referenceUrl : '',
+    expectedDate: typeof raw.expectedDate === 'string' ? raw.expectedDate : '',
+    submittedAt,
+    submittedAtIST:
+      typeof raw.submittedAtIST === 'string'
+        ? raw.submittedAtIST
+        : `${formatIST(new Date(submittedAt))} IST`,
+    status,
+    adminNotes: typeof raw.adminNotes === 'string' ? raw.adminNotes : '',
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : submittedAt,
+  };
+}
+
+async function loadAllEnquiries(): Promise<StoredEnquiry[]> {
+  const raw = await readJsonFile<Record<string, unknown>[]>('contact-submissions.json', []);
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => normalizeEnquiry(item));
+}
+
+async function logAdminActivity(message: string): Promise<void> {
+  const list = await readJsonFile<ActivityEntry[]>('admin-activity.json', []);
+  const next: ActivityEntry[] = [
+    { id: generateReferenceId('ACT'), message: message.slice(0, 220), timestamp: new Date().toISOString() },
+    ...(Array.isArray(list) ? list : []),
+  ].slice(0, 40);
+  await writeJsonFileAtomic('admin-activity.json', next);
+}
+
+function escapeCsvCell(value: string): string {
+  const str = String(value ?? '').replace(/\r?\n/g, ' ');
+  // Guard against CSV formula injection in Excel / Google Sheets
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+const publicEnquirySchema = z.object({
+  name: z.string().trim().min(2, 'Please enter your name.').max(120),
+  businessName: z.string().trim().max(160).optional().default(''),
+  email: z
+    .string()
+    .trim()
+    .max(180)
+    .refine((v) => !v || z.string().email().safeParse(v).success, {
+      message: 'Please enter a valid email address.',
+    })
+    .optional()
+    .default(''),
+  phone: phoneRequiredSchema,
+  service: z.string().trim().min(2, 'Please select a website type.').max(120),
+  description: z
+    .string()
+    .trim()
+    .min(10, 'Please tell us a little about your project (at least 10 characters).')
+    .max(4000),
+  website: z.string().max(200).optional().default(''), // honeypot
+});
+
+const adminCredentialsSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address.').max(180),
+  password: z.string().min(10, 'Password must be at least 10 characters long.').max(200),
+});
+
+const adminLoginSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address.').max(180),
+  password: z.string().min(1, 'Please enter your password.').max(200),
+});
+
+const adminEnquiryUpdateSchema = z.object({
+  status: z
+    .enum(['NEW', 'REVIEWED', 'CONTACTED', 'IN PROGRESS', 'COMPLETED', 'CANCELLED'])
+    .optional(),
+  adminNotes: z.string().max(2000).optional(),
+});
+
+const safeOptionalUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (v) => {
+      if (!v) return true;
+      try {
+        const u = new URL(v);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'URL must start with http:// or https://' }
+  );
+
+const managedSiteContentSchema = z.object({
+  pricingTiers: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        name: z.string().trim().min(1).max(120),
+        price: z.string().trim().min(1).max(60),
+        suffix: z.string().trim().max(60).default(''),
+        summary: z.string().trim().min(1).max(400),
+        highlights: z.array(z.string().trim().min(1).max(160)).max(12),
+        featured: z.boolean().optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  portfolioProjects: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        title: z.string().trim().min(1).max(160),
+        category: z.enum(['web', 'application', 'redesign']),
+        categoryLabel: z.string().trim().min(1).max(80),
+        description: z.string().trim().min(1).max(600),
+        technologies: z.array(z.string().trim().min(1).max(60)).max(12),
+        liveDemoUrl: safeOptionalUrl.optional(),
+      })
+    )
+    .max(30)
+    .optional(),
+  faqs: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(80),
+        question: z.string().trim().min(3).max(300),
+        answer: z.string().trim().min(3).max(2000),
+      })
+    )
+    .max(50)
+    .optional(),
+  contactInfo: z
+    .object({
+      contactEmail: z
+        .string()
+        .trim()
+        .max(180)
+        .refine((v) => !v || z.string().email().safeParse(v).success, {
+          message: 'Please provide a valid contact email.',
+        }),
+      whatsappNumber: z.string().trim().max(30),
+      officeAddress: z.string().trim().max(300),
+      instagramUrl: safeOptionalUrl,
+      linkedinUrl: safeOptionalUrl,
+      githubUrl: safeOptionalUrl,
+    })
+    .optional(),
+});
+
+// Public client enquiry submission (persists directly to server store; no email credentials required)
+app.post('/api/enquiries', async (req: Request, res: Response) => {
+  const clientIp = req.ip || 'unknown';
+  if (isRateLimited(clientIp)) {
+    res.status(429).json({
+      ok: false,
+      error: 'Too many submissions received. Please wait a few minutes and try again.',
+    });
+    return;
+  }
+
+  const parsed = publicEnquirySchema.safeParse(req.body);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? 'form');
+      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
+    res.status(400).json({
+      ok: false,
+      error: 'Please review the highlighted fields and try again.',
+      fieldErrors,
+    });
+    return;
+  }
+
+  if (parsed.data.website.trim().length > 0) {
+    res.status(200).json({
+      ok: true,
+      referenceId: generateReferenceId('DT'),
+      submittedAtIST: `${formatIST(new Date())} IST`,
+      message: 'Your enquiry has been recorded.',
+    });
+    return;
+  }
+
+  pruneMaps();
+  const dedupeBasis = `enq:${parsed.data.phone.replace(/\D/g, '')}|${parsed.data.service}|${parsed.data.description.slice(0, 200)}`;
+  const dedupeKey = crypto.createHash('sha256').update(dedupeBasis).digest('hex');
+  const existing = recentSubmissions.get(dedupeKey);
+  if (existing) {
+    res.status(409).json({
+      ok: false,
+      referenceId: existing.referenceId,
+      error: `We already saved this exact enquiry a moment ago (ID: ${existing.referenceId}). Please avoid submitting duplicates.`,
+    });
+    return;
+  }
+
+  const now = new Date();
+  const referenceId = generateReferenceId('DT');
+  const record: StoredEnquiry = {
+    referenceId,
+    type: 'project_enquiry',
+    name: parsed.data.name,
+    businessName: parsed.data.businessName,
+    email: parsed.data.email,
+    phone: parsed.data.phone,
+    service: parsed.data.service,
+    budget: '',
+    description: parsed.data.description,
+    referenceUrl: '',
+    expectedDate: '',
+    submittedAt: now.toISOString(),
+    submittedAtIST: `${formatIST(now)} IST`,
+    status: 'NEW',
+    adminNotes: '',
+    updatedAt: now.toISOString(),
+  };
+
+  recentSubmissions.set(dedupeKey, { timestamp: Date.now(), referenceId });
+
+  try {
+    await appendRecord('contact-submissions.json', { ...record });
+    await logAdminActivity(`New enquiry ${referenceId} submitted for ${record.service}`);
+    res.status(201).json({
+      ok: true,
+      referenceId,
+      submittedAtIST: record.submittedAtIST,
+      message:
+        'Your enquiry has been saved for our team to review. No email has been sent automatically—you can also open your email app below to send a direct copy to deepgrouphq@gmail.com.',
+    });
+  } catch (err) {
+    recentSubmissions.delete(dedupeKey);
+    console.error('Failed to persist client enquiry:', err);
+    res.status(500).json({
+      ok: false,
+      error: 'We could not save your enquiry right now. Please try the Send via email button instead.',
+    });
+  }
+});
+
+// Public managed site content (never contains enquiries or admin notes)
+app.get('/api/site-content', async (_req: Request, res: Response) => {
+  try {
+    const content = await readJsonFile<Record<string, unknown> | null>('site-content.json', null);
+    res.json({ content });
+  } catch (err) {
+    console.error('Failed to read site content:', err);
+    res.json({ content: null });
+  }
+});
+
+// Admin auth status
+app.get('/api/admin/auth/status', async (_req: Request, res: Response) => {
+  const envPasscode = process.env.ADMIN_PASSCODE || '';
+  const envEmail = (process.env.ADMIN_EMAIL || OFFICIAL_COMPANY_EMAIL).trim();
+  if (envPasscode.length > 0) {
+    res.json({ setupRequired: false, configuredViaEnv: true, adminEmailHint: envEmail });
+    return;
+  }
+  const stored = await readJsonFile<AdminAuthRecord | null>('admin-auth.json', null);
+  if (stored && stored.passwordHash) {
+    res.json({ setupRequired: false, configuredViaEnv: false, adminEmailHint: stored.email });
+    return;
+  }
+  res.json({ setupRequired: true, configuredViaEnv: false, adminEmailHint: envEmail });
+});
+
+// One-time first-run admin claim (locks permanently once claimed or when ADMIN_PASSCODE is set)
+app.post('/api/admin/auth/setup', async (req: Request, res: Response) => {
+  const ip = req.ip || 'unknown';
+  if (isAuthRateLimited(ip)) {
+    res.status(429).json({ error: 'Too many attempts. Please wait a few minutes and try again.' });
+    return;
+  }
+
+  if ((process.env.ADMIN_PASSCODE || '').length > 0) {
+    res.status(409).json({ error: 'Admin access is already configured via server environment variables.' });
+    return;
+  }
+
+  const existing = await readJsonFile<AdminAuthRecord | null>('admin-auth.json', null);
+  if (existing && existing.passwordHash) {
+    res.status(409).json({ error: 'An admin account has already been claimed. Please sign in.' });
+    return;
+  }
+
+  const parsed = adminCredentialsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid admin setup input.' });
+    return;
+  }
+
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const authRecord: AdminAuthRecord = {
+    email: normalizedEmail,
+    passwordHash: hashPassword(parsed.data.password),
+    claimedAt: new Date().toISOString(),
+  };
+
+  await writeJsonFileAtomic('admin-auth.json', authRecord);
+  await logAdminActivity(`Admin account configured (${normalizedEmail})`);
+  const token = signAdminToken(normalizedEmail);
+  res.status(201).json({ ok: true, token, email: normalizedEmail });
+});
+
+app.post('/api/admin/auth/login', async (req: Request, res: Response) => {
+  const ip = req.ip || 'unknown';
+  if (isAuthRateLimited(ip)) {
+    res.status(429).json({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
+    return;
+  }
+
+  const parsed = adminLoginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please enter a valid email and password.' });
+    return;
+  }
+
+  const submittedEmail = parsed.data.email.toLowerCase();
+  const envPasscode = process.env.ADMIN_PASSCODE || '';
+  const envEmail = (process.env.ADMIN_EMAIL || OFFICIAL_COMPANY_EMAIL).trim().toLowerCase();
+
+  let authenticated = false;
+  if (envPasscode.length > 0) {
+    // Environment passcode always overrides any claimed fallback hash
+    const emailMatches = timingSafeStringEqual(submittedEmail, envEmail);
+    const passMatches = timingSafeStringEqual(parsed.data.password, envPasscode);
+    authenticated = emailMatches && passMatches;
+  } else {
+    const stored = await readJsonFile<AdminAuthRecord | null>('admin-auth.json', null);
+    if (!stored || !stored.passwordHash) {
+      res.status(409).json({ error: 'Admin account has not been set up yet.' });
+      return;
+    }
+    const emailMatches = timingSafeStringEqual(submittedEmail, stored.email.toLowerCase());
+    const passMatches = verifyPasswordHash(parsed.data.password, stored.passwordHash);
+    authenticated = emailMatches && passMatches;
+  }
+
+  if (!authenticated) {
+    res.status(401).json({ error: 'Invalid admin email or password.' });
+    return;
+  }
+
+  const token = signAdminToken(submittedEmail);
+  res.json({ ok: true, token, email: submittedEmail });
+});
+
+app.post('/api/admin/auth/logout', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token) {
+      revokedAdminTokenHashes.set(hashToken(token), Date.now() + ADMIN_SESSION_TTL_MS);
+    }
+  }
+  res.json({ ok: true });
+});
+
+// Protected: Dashboard Overview & Real Enquiry Analytics
+app.get('/api/admin/overview', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const enquiries = await loadAllEnquiries();
+    const activity = await readJsonFile<ActivityEntry[]>('admin-activity.json', []);
+
+    const counts = {
+      total: enquiries.length,
+      new: 0,
+      pending: 0,
+      reviewed: 0,
+      contacted: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+
+    const serviceMap = new Map<string, number>();
+    const dayMap = new Map<string, number>();
+
+    const today = new Date();
+    const dailyKeys: { date: string; label: string }[] = [];
+    for (let i = 13; i >= 0; i -= 1) {
+      const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+      const iso = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      dailyKeys.push({ date: iso, label });
+      dayMap.set(iso, 0);
+    }
+
+    for (const enq of enquiries) {
+      if (enq.status === 'NEW') counts.new += 1;
+      else if (enq.status === 'REVIEWED') {
+        counts.reviewed += 1;
+        counts.pending += 1;
+      } else if (enq.status === 'CONTACTED') {
+        counts.contacted += 1;
+        counts.pending += 1;
+      } else if (enq.status === 'IN PROGRESS') counts.inProgress += 1;
+      else if (enq.status === 'COMPLETED') counts.completed += 1;
+      else if (enq.status === 'CANCELLED') counts.cancelled += 1;
+
+      serviceMap.set(enq.service, (serviceMap.get(enq.service) ?? 0) + 1);
+      const dayKey = enq.submittedAt.slice(0, 10);
+      if (dayMap.has(dayKey)) {
+        dayMap.set(dayKey, (dayMap.get(dayKey) ?? 0) + 1);
+      }
+    }
+
+    const recentEnquiries = [...enquiries]
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
+      .slice(0, 8);
+
+    const byService = [...serviceMap.entries()]
+      .map(([service, count]) => ({ service, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const dailyVolume = dailyKeys.map(({ date, label }) => ({
+      date,
+      label,
+      count: dayMap.get(date) ?? 0,
+    }));
+
+    res.json({
+      counts,
+      recentEnquiries,
+      byService,
+      dailyVolume,
+      recentActivity: Array.isArray(activity) ? activity.slice(0, 12) : [],
+    });
+  } catch (err) {
+    console.error('Failed to load admin overview:', err);
+    res.status(500).json({ error: 'Could not load dashboard overview.' });
+  }
+});
+
+function filterAndSortEnquiries(
+  enquiries: StoredEnquiry[],
+  search: string,
+  status: string,
+  sort: string
+): StoredEnquiry[] {
+  let result = [...enquiries];
+  const upperStatus = status.trim().toUpperCase();
+  if (upperStatus === 'PENDING') {
+    result = result.filter((e) => e.status === 'REVIEWED' || e.status === 'CONTACTED');
+  } else if (upperStatus && upperStatus !== 'ALL') {
+    result = result.filter((e) => e.status === upperStatus);
+  }
+  const q = search.trim().toLowerCase();
+  if (q) {
+    result = result.filter(
+      (e) =>
+        e.referenceId.toLowerCase().includes(q) ||
+        e.name.toLowerCase().includes(q) ||
+        e.businessName.toLowerCase().includes(q) ||
+        e.email.toLowerCase().includes(q) ||
+        e.phone.toLowerCase().includes(q) ||
+        e.service.toLowerCase().includes(q) ||
+        e.description.toLowerCase().includes(q)
+    );
+  }
+  if (sort === 'oldest') {
+    result.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  } else if (sort === 'status') {
+    result.sort((a, b) => {
+      const diff = STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status];
+      return diff !== 0 ? diff : b.submittedAt.localeCompare(a.submittedAt);
+    });
+  } else {
+    result.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  }
+  return result;
+}
+
+// Protected: List Enquiries (with search, status filter, sort)
+app.get('/api/admin/enquiries', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
+    const status = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+    const all = await loadAllEnquiries();
+    const enquiries = filterAndSortEnquiries(all, search, status, sort);
+    res.json({ enquiries });
+  } catch (err) {
+    console.error('Failed to list enquiries:', err);
+    res.status(500).json({ error: 'Could not load enquiries.' });
+  }
+});
+
+// Protected: Export Enquiries CSV (must be registered before /:referenceId)
+app.get('/api/admin/enquiries/export', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const search = typeof req.query.search === 'string' ? req.query.search : '';
+    const status = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : 'newest';
+    const all = await loadAllEnquiries();
+    const rows = filterAndSortEnquiries(all, search, status, sort);
+
+    const headers = [
+      'Enquiry ID',
+      'Status',
+      'Client Name',
+      'Business Name',
+      'Email',
+      'Phone / WhatsApp',
+      'Website Type',
+      'Project Description',
+      'Submitted (IST)',
+      'Admin Notes',
+      'Updated At',
+    ];
+
+    const csvLines = [
+      headers.map(escapeCsvCell).join(','),
+      ...rows.map((e) =>
+        [
+          e.referenceId,
+          e.status,
+          e.name,
+          e.businessName,
+          e.email,
+          e.phone,
+          e.service,
+          e.description,
+          e.submittedAtIST,
+          e.adminNotes,
+          e.updatedAt,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      ),
+    ];
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="deep-technologies-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`
+    );
+    res.send(csvLines.join('\r\n'));
+  } catch (err) {
+    console.error('CSV export failed:', err);
+    res.status(500).json({ error: 'Could not export enquiries.' });
+  }
+});
+
+// Protected: Update Enquiry Status / Internal Admin Notes
+app.patch('/api/admin/enquiries/:referenceId', requireAdmin, async (req: Request, res: Response) => {
+  const refId = String(req.params.referenceId || '').trim();
+  if (!/^[a-zA-Z0-9_\-]{3,64}$/.test(refId)) {
+    res.status(400).json({ error: 'Invalid enquiry ID.' });
+    return;
+  }
+
+  const parsed = adminEnquiryUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid update payload.' });
+    return;
+  }
+
+  try {
+    const all = await loadAllEnquiries();
+    const idx = all.findIndex((e) => e.referenceId === refId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Enquiry not found.' });
+      return;
+    }
+
+    const current = all[idx];
+    const nextStatus = parsed.data.status ?? current.status;
+    const nextNotes =
+      parsed.data.adminNotes !== undefined ? parsed.data.adminNotes.trim() : current.adminNotes;
+
+    const updated: StoredEnquiry = {
+      ...current,
+      status: nextStatus,
+      adminNotes: nextNotes,
+      updatedAt: new Date().toISOString(),
+    };
+    all[idx] = updated;
+    await writeJsonFileAtomic('contact-submissions.json', all);
+
+    if (nextStatus !== current.status) {
+      await logAdminActivity(`${refId} moved from ${current.status} to ${nextStatus}`);
+    } else if (nextNotes !== current.adminNotes) {
+      await logAdminActivity(`Internal notes updated on ${refId}`);
+    }
+
+    res.json({ ok: true, enquiry: updated });
+  } catch (err) {
+    console.error('Failed to update enquiry:', err);
+    res.status(500).json({ error: 'Could not update enquiry.' });
+  }
+});
+
+// Protected: Delete Enquiry
+app.delete('/api/admin/enquiries/:referenceId', requireAdmin, async (req: Request, res: Response) => {
+  const refId = String(req.params.referenceId || '').trim();
+  if (!/^[a-zA-Z0-9_\-]{3,64}$/.test(refId)) {
+    res.status(400).json({ error: 'Invalid enquiry ID.' });
+    return;
+  }
+
+  try {
+    const all = await loadAllEnquiries();
+    const next = all.filter((e) => e.referenceId !== refId);
+    if (next.length === all.length) {
+      res.status(404).json({ error: 'Enquiry not found.' });
+      return;
+    }
+    await writeJsonFileAtomic('contact-submissions.json', next);
+    await logAdminActivity(`Deleted enquiry ${refId}`);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Failed to delete enquiry:', err);
+    res.status(500).json({ error: 'Could not delete enquiry.' });
+  }
+});
+
+// Protected: Managed Website Content
+app.get('/api/admin/content', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const content = await readJsonFile<Record<string, unknown> | null>('site-content.json', null);
+    res.json({ content });
+  } catch (err) {
+    console.error('Failed to load managed content:', err);
+    res.status(500).json({ error: 'Could not load website content.' });
+  }
+});
+
+app.put('/api/admin/content', requireAdmin, async (req: Request, res: Response) => {
+  const parsed = managedSiteContentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Please review your content fields and try again.',
+    });
+    return;
+  }
+
+  try {
+    const existing = await readJsonFile<Record<string, unknown>>('site-content.json', {});
+    const merged = {
+      ...existing,
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeJsonFileAtomic('site-content.json', merged);
+    await logAdminActivity('Website content updated from Admin Dashboard');
+    res.json({ ok: true, content: merged });
+  } catch (err) {
+    console.error('Failed to save managed content:', err);
+    res.status(500).json({ error: 'Could not save website content.' });
+  }
+});
+
 // Reject unknown API routes with clean JSON 404
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API endpoint not found.' });
