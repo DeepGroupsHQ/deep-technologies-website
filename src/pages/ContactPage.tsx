@@ -1,20 +1,15 @@
 import {
   AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
-  Loader2,
   Mail,
   MapPin,
   MessageCircle,
-  Send,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageTransition } from '../components/MotionPrimitives';
 import { PageHero } from '../components/PageHero';
 import {
-  BUDGET_OPTIONS,
   ENQUIRY_SERVICE_OPTIONS,
   SITE_CONFIG,
   type EnquiryServiceOption,
@@ -22,17 +17,15 @@ import {
 import { usePageSEO } from '../hooks/usePageSEO';
 import { buildWhatsAppUrl, formatWhatsAppDisplay } from '../lib/whatsapp';
 
+const CONTACT_RECIPIENT_EMAIL = 'deepgrouphq@gmail.com';
+const ENQUIRY_EMAIL_SUBJECT = 'New Website Enquiry – DEEP TECHNOLOGIES';
+
 interface ContactFormState {
   name: string;
   businessName: string;
-  email: string;
   phone: string;
   service: EnquiryServiceOption;
-  budget: string;
   description: string;
-  referenceUrl: string;
-  expectedDate: string;
-  website: string; // honeypot
 }
 
 function mapServiceParam(raw: string): EnquiryServiceOption | null {
@@ -71,137 +64,95 @@ function isValidMapsEmbedUrl(raw: string): boolean {
   }
 }
 
-function isValidHttpUrl(raw: string): boolean {
-  if (!raw.trim()) return true;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function validateClientForm(form: ContactFormState): Record<string, string> {
+function validateContactForm(form: ContactFormState): Record<string, string> {
   const errors: Record<string, string> = {};
 
   if (form.name.trim().length < 2) {
-    errors.name = 'Please enter your full name.';
-  }
-
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(form.email.trim())) {
-    errors.email = 'Please enter a valid email address.';
+    errors.name = 'Please enter your name.';
   }
 
   const phoneTrimmed = form.phone.trim();
   const digitsOnly = phoneTrimmed.replace(/\D/g, '');
   if (!phoneTrimmed) {
     errors.phone = 'Please enter your phone or WhatsApp number.';
-  } else if (!/^\+?[0-9\s\-()]+$/.test(phoneTrimmed) || digitsOnly.length < 7 || digitsOnly.length > 15) {
+  } else if (
+    !/^\+?[0-9\s\-()]+$/.test(phoneTrimmed) ||
+    digitsOnly.length < 7 ||
+    digitsOnly.length > 15
+  ) {
     errors.phone = 'Please enter a valid phone or WhatsApp number (7–15 digits).';
   }
 
-  if (form.description.trim().length < 10) {
-    errors.description = 'Please share a brief project description (at least 10 characters).';
+  if (!ENQUIRY_SERVICE_OPTIONS.includes(form.service)) {
+    errors.service = 'Please select a website type.';
   }
 
-  if (form.referenceUrl.trim() && !isValidHttpUrl(form.referenceUrl)) {
-    errors.referenceUrl = 'Please enter a valid URL starting with http:// or https://.';
+  if (form.description.trim().length < 10) {
+    errors.description = 'Please tell us a little about your project (at least 10 characters).';
   }
 
   return errors;
+}
+
+function buildMailtoUrl(form: ContactFormState): string {
+  const bodyLines = [
+    'Hello DEEP TECHNOLOGIES,',
+    '',
+    'I would like to enquire about a website project. Here are my details:',
+    '',
+    `Your name: ${form.name.trim()}`,
+    `Business name: ${form.businessName.trim() || 'Not provided'}`,
+    `Phone or WhatsApp: ${form.phone.trim()}`,
+    `Website type: ${form.service}`,
+    '',
+    'Tell us about your project:',
+    form.description.trim(),
+  ];
+
+  const query = `subject=${encodeURIComponent(ENQUIRY_EMAIL_SUBJECT)}&body=${encodeURIComponent(
+    bodyLines.join('\r\n')
+  )}`;
+  return `mailto:${CONTACT_RECIPIENT_EMAIL}?${query}`;
 }
 
 export function ContactPage() {
   usePageSEO({
     title: 'Contact Us / Start a Project',
     description:
-      'Submit a website design and development project enquiry to DEEP TECHNOLOGIES. Select your required service, budget, reference website, and expected completion date.',
+      'Start your website project with DEEP TECHNOLOGIES. Share your name, business name, phone or WhatsApp, website type, and project details to open a pre-filled email enquiry.',
   });
 
   const [searchParams] = useSearchParams();
   const initialServiceParam = searchParams.get('service') || '';
-  const initialBudgetParam = searchParams.get('budget') || '';
   const initialPackageParam = searchParams.get('package') || '';
   const initialEstimateParam = searchParams.get('estimate') || '';
 
   const matchedService = mapServiceParam(initialServiceParam) ?? 'Business Website';
-  const matchedBudget = BUDGET_OPTIONS.find((opt) => opt === initialBudgetParam) || '';
 
   const [form, setForm] = useState<ContactFormState>({
     name: '',
     businessName: '',
-    email: '',
     phone: '',
     service: matchedService,
-    budget: matchedBudget,
     description: initialEstimateParam
       ? initialEstimateParam
       : initialPackageParam
         ? `Interested in the ${initialPackageParam} package. Project goals: `
         : '',
-    referenceUrl: '',
-    expectedDate: '',
-    website: '',
   });
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState('');
-  const [errorReferenceId, setErrorReferenceId] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
-  const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
-  const [emailStatus, setEmailStatus] = useState<{
-    checked: boolean;
-    ready: boolean;
-    confirmationAvailable: boolean;
-  }>({ checked: false, ready: true, confirmationAvailable: false });
-
-  const [confirmation, setConfirmation] = useState<{
-    referenceId: string;
-    message: string;
-    confirmationEmailSent: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/contact/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { emailDeliveryReady?: boolean; confirmationAvailable?: boolean } | null) => {
-        if (!active || !data) return;
-        setEmailStatus({
-          checked: true,
-          ready: Boolean(data.emailDeliveryReady),
-          confirmationAvailable: Boolean(data.confirmationAvailable),
-        });
-      })
-      .catch(() => {
-        // Leave default so server validates honestly on submit
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [preparedMailto, setPreparedMailto] = useState<string | null>(null);
 
   useEffect(() => {
     const nextService = mapServiceParam(searchParams.get('service') || '');
-    const nextBudget = searchParams.get('budget');
     const nextPackage = searchParams.get('package');
     const nextEstimate = searchParams.get('estimate');
 
     setForm((prev) => {
       const updated = { ...prev };
       if (nextService) updated.service = nextService;
-      if (nextBudget && BUDGET_OPTIONS.includes(nextBudget)) {
-        updated.budget = nextBudget;
-      }
       if (nextEstimate && !prev.description) {
         updated.description = nextEstimate;
       } else if (nextPackage && !prev.description) {
@@ -220,87 +171,34 @@ export function ContactPage() {
         return next;
       });
     }
-    // Rotate idempotency key when user meaningfully edits after an error/submission
-    idempotencyKeyRef.current = generateIdempotencyKey();
+    if (preparedMailto) {
+      setPreparedMailto(null);
+    }
   };
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current) return;
 
     setErrorMessage('');
-    setErrorReferenceId('');
+    setPreparedMailto(null);
 
-    const clientErrors = validateClientForm(form);
-    if (Object.keys(clientErrors).length > 0) {
-      setFieldErrors(clientErrors);
+    const validationErrors = validateContactForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       setErrorMessage('Please review the highlighted fields and try again.');
       return;
     }
 
     setFieldErrors({});
-    submittingRef.current = true;
-    setSubmitting(true);
+    const mailtoUrl = buildMailtoUrl(form);
+    setPreparedMailto(mailtoUrl);
 
-    try {
-      const response = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...form,
-          idempotencyKey: idempotencyKeyRef.current,
-        }),
-      });
-
-      const data = (await response.json()) as {
-        ok?: boolean;
-        emailDelivered?: boolean;
-        confirmationEmailSent?: boolean;
-        referenceId?: string;
-        message?: string;
-        error?: string;
-        fieldErrors?: Record<string, string>;
-      };
-
-      if (!response.ok || !data.ok || !data.emailDelivered) {
-        if (data.fieldErrors) setFieldErrors(data.fieldErrors);
-        if (data.referenceId) setErrorReferenceId(data.referenceId);
-        setErrorMessage(
-          data.error ||
-            'Your enquiry email could not be delivered right now. Please review your details and try again.'
-        );
-        return;
-      }
-
-      setConfirmation({
-        referenceId: data.referenceId || 'DT-RECEIVED',
-        confirmationEmailSent: Boolean(data.confirmationEmailSent),
-        message:
-          data.message ||
-          'Your project enquiry has been delivered to DEEP TECHNOLOGIES. Our team will follow up shortly.',
-      });
-
-      setForm({
-        name: '',
-        businessName: '',
-        email: '',
-        phone: '',
-        service: 'Business Website',
-        budget: '',
-        description: '',
-        referenceUrl: '',
-        expectedDate: '',
-        website: '',
-      });
-      idempotencyKeyRef.current = generateIdempotencyKey();
-    } catch {
-      setErrorMessage(
-        'Unable to reach the enquiry server right now. Please check your connection and try again.'
-      );
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
+    const link = document.createElement('a');
+    link.href = mailtoUrl;
+    link.className = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   }
 
   const verifiedMapsUrl = isValidMapsEmbedUrl(SITE_CONFIG.mapsEmbedUrl)
@@ -316,8 +214,6 @@ export function ContactPage() {
     'w-full rounded-lg border border-[#C8D2DF]/18 bg-[#030916] px-4 py-3 text-sm text-white placeholder-[#C8D2DF]/40 transition-colors focus:border-[#21C5E8] focus:outline-none focus:ring-2 focus:ring-[#168BFF]/30';
   const inputErrorClass = 'border-red-400/70 focus:border-red-400 focus:ring-red-400/25';
 
-  const todayIso = new Date().toISOString().split('T')[0];
-
   return (
     <PageTransition>
       <PageHero seed={8816}>
@@ -328,14 +224,14 @@ export function ContactPage() {
           Start your website project.
         </h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#C8D2DF]/82 sm:text-lg">
-          Fill in your project requirements below. Every verified request is sent directly to{' '}
+          Fill in your project details below to prepare an email to{' '}
           <a
-            href="mailto:deepgrouphq@gmail.com"
+            href={`mailto:${CONTACT_RECIPIENT_EMAIL}?subject=${encodeURIComponent(ENQUIRY_EMAIL_SUBJECT)}`}
             className="font-medium text-[#21C5E8] underline decoration-[#21C5E8]/40 underline-offset-4 hover:text-white"
           >
-            deepgrouphq@gmail.com
+            {CONTACT_RECIPIENT_EMAIL}
           </a>{' '}
-          with a unique Reference ID.
+          in your default email app.
         </p>
       </PageHero>
 
@@ -344,372 +240,195 @@ export function ContactPage() {
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             {/* Form Column */}
             <div className="lg:col-span-8">
-              {emailStatus.checked && !emailStatus.ready && !confirmation && (
-                <div
-                  role="status"
-                  className="mb-6 flex items-start gap-3 rounded-xl border border-amber-400/40 bg-amber-950/35 p-4 text-sm text-amber-100"
-                >
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold text-white">
-                      Mail transport credentials required for automated delivery
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-amber-100/85 sm:text-sm">
-                      All enquiries are routed to <strong>deepgrouphq@gmail.com</strong>. To enable
-                      automatic server-side email sending (and client confirmation emails), add SMTP
-                      or Resend credentials in server Secrets. You can also email{' '}
-                      <a
-                        href="mailto:deepgrouphq@gmail.com?subject=Website%20Project%20Enquiry%20%E2%80%94%20DEEP%20TECHNOLOGIES"
-                        className="font-semibold text-amber-200 underline underline-offset-2 hover:text-white"
-                      >
-                        deepgrouphq@gmail.com
-                      </a>{' '}
-                      directly at any time.
-                    </p>
+              <form
+                onSubmit={handleSubmit}
+                noValidate
+                className="surface-card space-y-6 rounded-2xl p-7 sm:p-10"
+              >
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-3 rounded-lg border border-red-400/45 bg-red-950/40 p-4 text-sm text-red-100"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
+                    <p>{errorMessage}</p>
                   </div>
-                </div>
-              )}
+                )}
 
-              {confirmation ? (
-                <div
-                  role="status"
-                  className="rounded-2xl border border-[#21C5E8]/45 bg-[#06152c] p-8 sm:p-10"
-                >
-                  <div className="flex items-start gap-4">
-                    <CheckCircle2
-                      className="h-7 w-7 shrink-0 text-[#21C5E8]"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h2 className="font-display text-2xl font-bold text-white">
-                        Project Enquiry Delivered
-                      </h2>
-                      <p className="mt-3 text-base leading-relaxed text-[#C8D2DF]/86">
-                        {confirmation.message}
+                {preparedMailto && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-3 rounded-lg border border-[#21C5E8]/45 bg-[#06152c] p-4 text-sm text-[#C8D2DF]"
+                  >
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#21C5E8]" aria-hidden="true" />
+                    <div className="space-y-1.5">
+                      <p className="font-medium text-white">
+                        Your email app should open with the enquiry filled in for{' '}
+                        {CONTACT_RECIPIENT_EMAIL}.
                       </p>
-                      <p className="mt-4 font-mono text-sm text-[#21C5E8]">
-                        Reference ID: {confirmation.referenceId}
+                      <p className="text-xs leading-relaxed text-[#C8D2DF]/80">
+                        Please review the details and send the message from your email app. If it
+                        did not open automatically,{' '}
+                        <a
+                          href={preparedMailto}
+                          className="font-semibold text-[#21C5E8] underline underline-offset-2 hover:text-white"
+                        >
+                          click here to open your email app
+                        </a>
+                        .
                       </p>
-                      <p className="mt-2 text-xs text-[#C8D2DF]/68">
-                        {confirmation.confirmationEmailSent
-                          ? 'A confirmation copy was also emailed to your provided email address.'
-                          : 'Please keep this Reference ID for follow-up correspondence.'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmation(null)}
-                        className="mt-7 rounded-lg border border-[#C8D2DF]/22 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-[#21C5E8]/60"
-                      >
-                        Send Another Enquiry
-                      </button>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleSubmit}
-                  noValidate
-                  className="surface-card space-y-6 rounded-2xl p-7 sm:p-10"
-                >
-                  {/* Honeypot anti-spam field */}
-                  <div className="sr-only" aria-hidden="true">
-                    <label htmlFor="contact-website">Leave this field blank</label>
-                    <input
-                      id="contact-website"
-                      name="website"
-                      type="text"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={form.website}
-                      onChange={(e) => setForm((p) => ({ ...p, website: e.target.value }))}
-                    />
-                  </div>
+                )}
 
-                  {errorMessage && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-3 rounded-lg border border-red-400/45 bg-red-950/40 p-4 text-sm text-red-100"
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" aria-hidden="true" />
-                      <div>
-                        <p>{errorMessage}</p>
-                        {errorReferenceId && (
-                          <p className="mt-1 font-mono text-xs text-red-200/90">
-                            Reference ID: {errorReferenceId}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Row 1: Full Name & Business Name */}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="contact-name"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Full Name <span className="text-[#21C5E8]">*</span>
-                      </label>
-                      <input
-                        id="contact-name"
-                        type="text"
-                        required
-                        autoComplete="name"
-                        aria-invalid={Boolean(fieldErrors.name)}
-                        aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
-                        value={form.name}
-                        onChange={(e) => updateField('name', e.target.value)}
-                        placeholder="Your full name"
-                        className={`${inputClass} ${fieldErrors.name ? inputErrorClass : ''}`}
-                      />
-                      {fieldErrors.name && (
-                        <p id="contact-name-error" className="mt-1.5 text-xs text-red-300">
-                          {fieldErrors.name}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-business"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Business / Company Name{' '}
-                        <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
-                      </label>
-                      <input
-                        id="contact-business"
-                        type="text"
-                        autoComplete="organization"
-                        value={form.businessName}
-                        onChange={(e) => updateField('businessName', e.target.value)}
-                        placeholder="Company, brand, or studio name"
-                        className={inputClass}
-                      />
-                      {fieldErrors.businessName && (
-                        <p className="mt-1.5 text-xs text-red-300">{fieldErrors.businessName}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Row 2: Email & Phone / WhatsApp */}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="contact-email"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Email Address <span className="text-[#21C5E8]">*</span>
-                      </label>
-                      <input
-                        id="contact-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        aria-invalid={Boolean(fieldErrors.email)}
-                        aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
-                        value={form.email}
-                        onChange={(e) => updateField('email', e.target.value)}
-                        placeholder="you@example.com"
-                        className={`${inputClass} ${fieldErrors.email ? inputErrorClass : ''}`}
-                      />
-                      {fieldErrors.email && (
-                        <p id="contact-email-error" className="mt-1.5 text-xs text-red-300">
-                          {fieldErrors.email}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-phone"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Phone / WhatsApp Number <span className="text-[#21C5E8]">*</span>
-                      </label>
-                      <input
-                        id="contact-phone"
-                        type="tel"
-                        required
-                        autoComplete="tel"
-                        aria-invalid={Boolean(fieldErrors.phone)}
-                        aria-describedby={fieldErrors.phone ? 'contact-phone-error' : undefined}
-                        value={form.phone}
-                        onChange={(e) => updateField('phone', e.target.value)}
-                        placeholder="+91 98765 43210"
-                        className={`${inputClass} ${fieldErrors.phone ? inputErrorClass : ''}`}
-                      />
-                      {fieldErrors.phone && (
-                        <p id="contact-phone-error" className="mt-1.5 text-xs text-red-300">
-                          {fieldErrors.phone}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Row 3: Required Website Service & Estimated Budget */}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="contact-service"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Required Website Service <span className="text-[#21C5E8]">*</span>
-                      </label>
-                      <select
-                        id="contact-service"
-                        required
-                        value={form.service}
-                        onChange={(e) =>
-                          updateField('service', e.target.value as EnquiryServiceOption)
-                        }
-                        className={`${inputClass} ${fieldErrors.service ? inputErrorClass : ''}`}
-                      >
-                        {ENQUIRY_SERVICE_OPTIONS.map((service) => (
-                          <option key={service} value={service} className="bg-[#030916] text-white">
-                            {service}
-                          </option>
-                        ))}
-                      </select>
-                      {fieldErrors.service && (
-                        <p className="mt-1.5 text-xs text-red-300">{fieldErrors.service}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-budget"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Estimated Budget{' '}
-                        <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
-                      </label>
-                      <select
-                        id="contact-budget"
-                        value={form.budget}
-                        onChange={(e) => updateField('budget', e.target.value)}
-                        className={inputClass}
-                      >
-                        <option value="" className="bg-[#030916] text-[#C8D2DF]">
-                          Select an estimated budget
-                        </option>
-                        {BUDGET_OPTIONS.map((budget) => (
-                          <option key={budget} value={budget} className="bg-[#030916] text-white">
-                            {budget}
-                          </option>
-                        ))}
-                      </select>
-                      {fieldErrors.budget && (
-                        <p className="mt-1.5 text-xs text-red-300">{fieldErrors.budget}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Row 4: Reference Website URL & Expected Completion Date */}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="contact-reference-url"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Reference Website URL{' '}
-                        <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
-                      </label>
-                      <input
-                        id="contact-reference-url"
-                        type="url"
-                        aria-invalid={Boolean(fieldErrors.referenceUrl)}
-                        aria-describedby={
-                          fieldErrors.referenceUrl ? 'contact-reference-url-error' : undefined
-                        }
-                        value={form.referenceUrl}
-                        onChange={(e) => updateField('referenceUrl', e.target.value)}
-                        placeholder="https://example.com"
-                        className={`${inputClass} ${fieldErrors.referenceUrl ? inputErrorClass : ''}`}
-                      />
-                      {fieldErrors.referenceUrl && (
-                        <p id="contact-reference-url-error" className="mt-1.5 text-xs text-red-300">
-                          {fieldErrors.referenceUrl}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-expected-date"
-                        className="mb-2 block text-sm font-medium text-white"
-                      >
-                        Expected Completion Date{' '}
-                        <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
-                      </label>
-                      <input
-                        id="contact-expected-date"
-                        type="date"
-                        min={todayIso}
-                        aria-invalid={Boolean(fieldErrors.expectedDate)}
-                        value={form.expectedDate}
-                        onChange={(e) => updateField('expectedDate', e.target.value)}
-                        className={`${inputClass} ${fieldErrors.expectedDate ? inputErrorClass : ''} [color-scheme:dark]`}
-                      />
-                      {fieldErrors.expectedDate && (
-                        <p className="mt-1.5 text-xs text-red-300">{fieldErrors.expectedDate}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Project Description */}
+                {/* Row 1: Your name & Business name */}
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <div>
                     <label
-                      htmlFor="contact-description"
+                      htmlFor="contact-name"
                       className="mb-2 block text-sm font-medium text-white"
                     >
-                      Project Description <span className="text-[#21C5E8]">*</span>
+                      Your name <span className="text-[#21C5E8]">*</span>
                     </label>
-                    <textarea
-                      id="contact-description"
-                      rows={5}
+                    <input
+                      id="contact-name"
+                      type="text"
                       required
-                      aria-invalid={Boolean(fieldErrors.description)}
-                      aria-describedby={
-                        fieldErrors.description ? 'contact-description-error' : undefined
-                      }
-                      value={form.description}
-                      onChange={(e) => updateField('description', e.target.value)}
-                      placeholder="Describe your website goals, expected pages, key features (WhatsApp, Google Maps, booking form), and any existing content..."
-                      className={`${inputClass} ${fieldErrors.description ? inputErrorClass : ''}`}
+                      autoComplete="name"
+                      aria-invalid={Boolean(fieldErrors.name)}
+                      aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
+                      value={form.name}
+                      onChange={(e) => updateField('name', e.target.value)}
+                      placeholder="Your full name"
+                      className={`${inputClass} ${fieldErrors.name ? inputErrorClass : ''}`}
                     />
-                    {fieldErrors.description && (
-                      <p id="contact-description-error" className="mt-1.5 text-xs text-red-300">
-                        {fieldErrors.description}
+                    {fieldErrors.name && (
+                      <p id="contact-name-error" className="mt-1.5 text-xs text-red-300">
+                        {fieldErrors.name}
                       </p>
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#168BFF] px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#21C5E8] hover:text-[#010611] disabled:cursor-not-allowed disabled:opacity-65"
+                  <div>
+                    <label
+                      htmlFor="contact-business"
+                      className="mb-2 block text-sm font-medium text-white"
                     >
-                      {submitting ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          <span>Sending Project Request...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Send className="h-4 w-4" aria-hidden="true" />
-                          <span>Submit Project Request</span>
-                        </>
-                      )}
-                    </button>
-                    <p className="text-xs text-[#C8D2DF]/62">
-                      Protected with server-side validation, spam filtering, and duplicate checks.
-                    </p>
+                      Business name{' '}
+                      <span className="text-xs font-normal text-[#C8D2DF]/60">(Optional)</span>
+                    </label>
+                    <input
+                      id="contact-business"
+                      type="text"
+                      autoComplete="organization"
+                      value={form.businessName}
+                      onChange={(e) => updateField('businessName', e.target.value)}
+                      placeholder="Company, brand, or studio name"
+                      className={inputClass}
+                    />
                   </div>
-                </form>
-              )}
+                </div>
+
+                {/* Row 2: Phone or WhatsApp & Website type */}
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="contact-phone"
+                      className="mb-2 block text-sm font-medium text-white"
+                    >
+                      Phone or WhatsApp <span className="text-[#21C5E8]">*</span>
+                    </label>
+                    <input
+                      id="contact-phone"
+                      type="tel"
+                      required
+                      autoComplete="tel"
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      aria-describedby={fieldErrors.phone ? 'contact-phone-error' : undefined}
+                      value={form.phone}
+                      onChange={(e) => updateField('phone', e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className={`${inputClass} ${fieldErrors.phone ? inputErrorClass : ''}`}
+                    />
+                    {fieldErrors.phone && (
+                      <p id="contact-phone-error" className="mt-1.5 text-xs text-red-300">
+                        {fieldErrors.phone}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="contact-service"
+                      className="mb-2 block text-sm font-medium text-white"
+                    >
+                      Website type <span className="text-[#21C5E8]">*</span>
+                    </label>
+                    <select
+                      id="contact-service"
+                      required
+                      aria-invalid={Boolean(fieldErrors.service)}
+                      aria-describedby={fieldErrors.service ? 'contact-service-error' : undefined}
+                      value={form.service}
+                      onChange={(e) =>
+                        updateField('service', e.target.value as EnquiryServiceOption)
+                      }
+                      className={`${inputClass} ${fieldErrors.service ? inputErrorClass : ''}`}
+                    >
+                      {ENQUIRY_SERVICE_OPTIONS.map((service) => (
+                        <option key={service} value={service} className="bg-[#030916] text-white">
+                          {service}
+                        </option>
+                      ))}
+                    </select>
+                    {fieldErrors.service && (
+                      <p id="contact-service-error" className="mt-1.5 text-xs text-red-300">
+                        {fieldErrors.service}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tell us about your project */}
+                <div>
+                  <label
+                    htmlFor="contact-description"
+                    className="mb-2 block text-sm font-medium text-white"
+                  >
+                    Tell us about your project <span className="text-[#21C5E8]">*</span>
+                  </label>
+                  <textarea
+                    id="contact-description"
+                    rows={5}
+                    required
+                    aria-invalid={Boolean(fieldErrors.description)}
+                    aria-describedby={
+                      fieldErrors.description ? 'contact-description-error' : undefined
+                    }
+                    value={form.description}
+                    onChange={(e) => updateField('description', e.target.value)}
+                    placeholder="Share your website goals, expected pages, key features (WhatsApp, Google Maps, booking form), and any existing links..."
+                    className={`${inputClass} ${fieldErrors.description ? inputErrorClass : ''}`}
+                  />
+                  {fieldErrors.description && (
+                    <p id="contact-description-error" className="mt-1.5 text-xs text-red-300">
+                      {fieldErrors.description}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="submit"
+                    className="inline-flex w-full items-center justify-center rounded-lg bg-yellow-400 px-7 py-3.5 text-sm font-semibold text-[#010611] transition-colors hover:bg-yellow-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020817] sm:w-auto"
+                  >
+                    Send via email ↗
+                  </button>
+                  <p className="text-xs text-[#C8D2DF]/68">
+                    Opens your email app with the details filled in.
+                  </p>
+                </div>
+              </form>
             </div>
 
             {/* Direct Channels & Location Column */}
@@ -760,8 +479,8 @@ export function ContactPage() {
                       Reach our team directly via email for proposals or documentation.
                     </p>
                     <a
-                      href={`mailto:${SITE_CONFIG.contactEmail}?subject=${encodeURIComponent(
-                        'Website Project Enquiry — DEEP TECHNOLOGIES'
+                      href={`mailto:${CONTACT_RECIPIENT_EMAIL}?subject=${encodeURIComponent(
+                        ENQUIRY_EMAIL_SUBJECT
                       )}`}
                       className="mt-4 inline-block break-all text-sm font-semibold text-[#21C5E8] hover:text-white"
                     >

@@ -230,6 +230,14 @@ function isDisallowedWebhookHost(hostname: string): boolean {
   return false;
 }
 
+function isValidFromAddress(value: string): boolean {
+  const cleaned = sanitizeHeaderValue(value);
+  if (!cleaned) return false;
+  const angleMatch = cleaned.match(/<([^<>]+)>/);
+  const emailPart = angleMatch ? angleMatch[1].trim() : cleaned;
+  return isValidEmailAddress(emailPart);
+}
+
 interface EnquirySubmission {
   referenceId: string;
   type: 'project_enquiry';
@@ -260,31 +268,41 @@ function getMailConfig() {
   const smtpSecure = smtpSecureEnv === 'true' || smtpPort === 465;
   const smtpUser = (process.env.SMTP_USER || '').trim();
   const smtpPass = process.env.SMTP_PASS || '';
-  const smtpFrom = (process.env.SMTP_FROM || smtpUser).trim();
+  const smtpFrom = sanitizeHeaderValue(process.env.SMTP_FROM || smtpUser);
 
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  const resendFrom = (process.env.RESEND_FROM || '').trim();
+  const resendFrom = sanitizeHeaderValue(process.env.RESEND_FROM || '');
 
   const webhookUrl = (process.env.FORM_WEBHOOK_URL || '').trim();
 
-  let mode: MailTransportMode = 'none';
-  if (hasValidRecipient && smtpHost && smtpUser && smtpPass && smtpFrom) {
-    mode = 'smtp';
-  } else if (hasValidRecipient && resendApiKey && resendFrom) {
-    mode = 'resend';
-  } else if (webhookUrl) {
+  const smtpReady =
+    hasValidRecipient && Boolean(smtpHost && smtpUser && smtpPass && isValidFromAddress(smtpFrom));
+  const resendReady =
+    hasValidRecipient && Boolean(resendApiKey && isValidFromAddress(resendFrom));
+
+  let webhookReady = false;
+  if (webhookUrl) {
     try {
       const parsed = new URL(webhookUrl);
-      if (parsed.protocol === 'https:' && !isDisallowedWebhookHost(parsed.hostname)) {
-        mode = 'webhook';
-      }
+      webhookReady = parsed.protocol === 'https:' && !isDisallowedWebhookHost(parsed.hostname);
     } catch {
-      mode = 'none';
+      webhookReady = false;
     }
   }
 
+  const providers: Array<'smtp' | 'resend' | 'webhook'> = [];
+  if (smtpReady) providers.push('smtp');
+  if (resendReady) providers.push('resend');
+  if (webhookReady) providers.push('webhook');
+
+  const mode: MailTransportMode = providers.length > 0 ? providers[0] : 'none';
+
   return {
     mode,
+    providers,
+    smtpReady,
+    resendReady,
+    webhookReady,
     recipientEmail,
     hasValidRecipient,
     smtp: {
@@ -300,7 +318,7 @@ function getMailConfig() {
       from: resendFrom,
     },
     webhookUrl,
-    confirmationAvailable: mode === 'smtp' || mode === 'resend',
+    confirmationAvailable: smtpReady || resendReady,
   };
 }
 
@@ -434,8 +452,8 @@ async function sendViaResend(params: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: params.from,
-        to: [params.to],
+        from: sanitizeHeaderValue(params.from),
+        to: [sanitizeHeaderValue(params.to)],
         reply_to: params.replyTo ? sanitizeHeaderValue(params.replyTo) : undefined,
         subject: sanitizeHeaderValue(params.subject),
         text: params.text,
@@ -443,7 +461,11 @@ async function sendViaResend(params: {
       }),
       signal: controller.signal,
     });
-    return response.ok;
+    if (!response.ok) {
+      console.error(`Resend API delivery failed with HTTP ${response.status}`);
+      return false;
+    }
+    return true;
   } finally {
     clearTimeout(timer);
   }
@@ -482,97 +504,156 @@ async function deliverEnquiryEmails(submission: EnquirySubmission): Promise<{
   confirmationEmailSent: boolean;
 }> {
   const config = getMailConfig();
-  if (config.mode === 'none') {
+  if (config.providers.length === 0) {
     return { mode: 'none', emailDelivered: false, confirmationEmailSent: false };
   }
 
   const adminMail = buildAdminEmailContent(submission);
   const clientMail = buildClientConfirmationContent(submission);
 
-  if (config.mode === 'smtp') {
-    const transporter = nodemailer.createTransport({
-      host: config.smtp.host,
-      port: config.smtp.port,
-      secure: config.smtp.secure,
-      auth: {
-        user: config.smtp.user,
-        pass: config.smtp.pass,
-      },
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 10000,
-    });
+  let smtpTransporter: ReturnType<typeof nodemailer.createTransport> | null = null;
+  const getSmtpTransporter = () => {
+    if (!smtpTransporter) {
+      smtpTransporter = nodemailer.createTransport({
+        host: config.smtp.host,
+        port: config.smtp.port,
+        secure: config.smtp.secure,
+        auth: {
+          user: config.smtp.user,
+          pass: config.smtp.pass,
+        },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+      });
+    }
+    return smtpTransporter;
+  };
 
-    await transporter.sendMail({
-      from: config.smtp.from,
-      to: config.recipientEmail,
-      replyTo: sanitizeHeaderValue(submission.email),
-      subject: sanitizeHeaderValue(adminMail.subject),
-      text: adminMail.text,
-      html: adminMail.html,
-    });
+  try {
+    let deliveredBy: MailTransportMode | null = null;
+    const failedEmailProviders = new Set<'smtp' | 'resend'>();
+
+    // Try configured providers in priority order (SMTP -> Resend -> Webhook) with automatic failover
+    for (const provider of config.providers) {
+      if (provider === 'smtp') {
+        try {
+          await getSmtpTransporter().sendMail({
+            from: config.smtp.from,
+            to: sanitizeHeaderValue(config.recipientEmail),
+            replyTo: sanitizeHeaderValue(submission.email),
+            subject: sanitizeHeaderValue(adminMail.subject),
+            text: adminMail.text,
+            html: adminMail.html,
+          });
+          deliveredBy = 'smtp';
+          break;
+        } catch (err) {
+          failedEmailProviders.add('smtp');
+          const msg = err instanceof Error ? err.message : 'SMTP error';
+          console.error('SMTP admin delivery failed, checking failover:', msg);
+        }
+      } else if (provider === 'resend') {
+        try {
+          const delivered = await sendViaResend({
+            apiKey: config.resend.apiKey,
+            from: config.resend.from,
+            to: config.recipientEmail,
+            replyTo: submission.email,
+            subject: adminMail.subject,
+            text: adminMail.text,
+            html: adminMail.html,
+          });
+          if (delivered) {
+            deliveredBy = 'resend';
+            break;
+          }
+          failedEmailProviders.add('resend');
+        } catch (err) {
+          failedEmailProviders.add('resend');
+          const msg = err instanceof Error ? err.message : 'Resend error';
+          console.error('Resend admin delivery failed, checking failover:', msg);
+        }
+      } else if (provider === 'webhook') {
+        const forwarded = await forwardToWebhook(
+          {
+            ...submission,
+            subject: adminMail.subject,
+          },
+          config.webhookUrl
+        );
+        if (forwarded) {
+          deliveredBy = 'webhook';
+          break;
+        }
+        console.error('Webhook admin delivery failed.');
+      }
+    }
+
+    if (!deliveredBy) {
+      return { mode: config.mode, emailDelivered: false, confirmationEmailSent: false };
+    }
+
+    if (deliveredBy === 'webhook') {
+      return { mode: 'webhook', emailDelivered: true, confirmationEmailSent: false };
+    }
+
+    // Build confirmation delivery order: prefer the provider that delivered admin mail,
+    // then fail over to the other configured email provider if available.
+    const emailProviders: Array<'smtp' | 'resend'> = config.providers.filter(
+      (p): p is 'smtp' | 'resend' => p === 'smtp' || p === 'resend'
+    );
+    const confirmationOrder: Array<'smtp' | 'resend'> = [
+      deliveredBy,
+      ...emailProviders.filter((p) => p !== deliveredBy && !failedEmailProviders.has(p)),
+    ];
 
     let confirmationEmailSent = false;
-    try {
-      await transporter.sendMail({
-        from: config.smtp.from,
-        to: sanitizeHeaderValue(submission.email),
-        replyTo: sanitizeHeaderValue(config.recipientEmail),
-        subject: sanitizeHeaderValue(clientMail.subject),
-        text: clientMail.text,
-        html: clientMail.html,
-      });
-      confirmationEmailSent = true;
-    } catch (confirmErr) {
-      console.error('Client confirmation email failed:', confirmErr);
+    for (const provider of confirmationOrder) {
+      if (provider === 'smtp') {
+        try {
+          await getSmtpTransporter().sendMail({
+            from: config.smtp.from,
+            to: sanitizeHeaderValue(submission.email),
+            replyTo: sanitizeHeaderValue(config.recipientEmail),
+            subject: sanitizeHeaderValue(clientMail.subject),
+            text: clientMail.text,
+            html: clientMail.html,
+          });
+          confirmationEmailSent = true;
+          break;
+        } catch (confirmErr) {
+          const msg = confirmErr instanceof Error ? confirmErr.message : 'SMTP error';
+          console.error('Client confirmation email via SMTP failed:', msg);
+        }
+      } else if (provider === 'resend') {
+        try {
+          const sent = await sendViaResend({
+            apiKey: config.resend.apiKey,
+            from: config.resend.from,
+            to: submission.email,
+            replyTo: config.recipientEmail,
+            subject: clientMail.subject,
+            text: clientMail.text,
+            html: clientMail.html,
+          });
+          if (sent) {
+            confirmationEmailSent = true;
+            break;
+          }
+        } catch (confirmErr) {
+          const msg = confirmErr instanceof Error ? confirmErr.message : 'Resend error';
+          console.error('Client confirmation email via Resend failed:', msg);
+        }
+      }
     }
 
-    return { mode: 'smtp', emailDelivered: true, confirmationEmailSent };
+    return { mode: deliveredBy, emailDelivered: true, confirmationEmailSent };
+  } finally {
+    if (smtpTransporter) {
+      smtpTransporter.close();
+    }
   }
-
-  if (config.mode === 'resend') {
-    const delivered = await sendViaResend({
-      apiKey: config.resend.apiKey,
-      from: config.resend.from,
-      to: config.recipientEmail,
-      replyTo: submission.email,
-      subject: adminMail.subject,
-      text: adminMail.text,
-      html: adminMail.html,
-    });
-
-    if (!delivered) {
-      return { mode: 'resend', emailDelivered: false, confirmationEmailSent: false };
-    }
-
-    let confirmationEmailSent = false;
-    try {
-      confirmationEmailSent = await sendViaResend({
-        apiKey: config.resend.apiKey,
-        from: config.resend.from,
-        to: submission.email,
-        replyTo: config.recipientEmail,
-        subject: clientMail.subject,
-        text: clientMail.text,
-        html: clientMail.html,
-      });
-    } catch (confirmErr) {
-      console.error('Client confirmation email via Resend failed:', confirmErr);
-    }
-
-    return { mode: 'resend', emailDelivered: true, confirmationEmailSent };
-  }
-
-  // Webhook provider fallback (e.g., Formspree / Make / Zapier configured via FORM_WEBHOOK_URL)
-  const forwarded = await forwardToWebhook(
-    {
-      ...submission,
-      subject: adminMail.subject,
-    },
-    config.webhookUrl
-  );
-
-  return { mode: 'webhook', emailDelivered: forwarded, confirmationEmailSent: false };
 }
 
 function generateReferenceId(prefix: string): string {
@@ -602,7 +683,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 app.get('/api/contact/status', (_req: Request, res: Response) => {
   const config = getMailConfig();
   res.json({
-    emailDeliveryReady: config.mode !== 'none',
+    emailDeliveryReady: config.providers.length > 0,
     confirmationAvailable: config.confirmationAvailable,
   });
 });
