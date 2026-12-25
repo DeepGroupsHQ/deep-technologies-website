@@ -1,0 +1,164 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Security Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOwnerPath(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwnerPath(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints (verbatim bounds from firebase-blueprint.json) ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.email == request.auth.token.email &&
+        data.role is string && data.role == 'member' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedCaseStudy(data, caseStudyId, userId) {
+      return data.keys().hasAll(['caseStudyId', 'ownerId', 'title', 'category', 'notes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['caseStudyId', 'ownerId', 'title', 'category', 'notes', 'createdAt', 'updatedAt']) &&
+        data.caseStudyId is string && data.caseStudyId.size() >= 1 && data.caseStudyId.size() <= 128 &&
+        data.caseStudyId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.caseStudyId == caseStudyId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category in ['web', 'application', 'automation'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserEnquiry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'referenceId', 'serviceName', 'budget', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'referenceId', 'serviceName', 'budget', 'status', 'createdAt']) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.referenceId is string && data.referenceId.size() >= 3 && data.referenceId.size() <= 64 &&
+        data.referenceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 120 &&
+        data.budget is string && data.budget.size() >= 2 && data.budget.size() <= 100 &&
+        data.status is string && data.status == 'submitted' &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- /users/{userId} (PII Isolated to Owning User) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isValidOwnerPath(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwnerPath(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwnerPath(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---- /users/{userId}/savedCaseStudies/{caseStudyId} ----
+      match /savedCaseStudies/{caseStudyId} {
+        allow get: if isValidId(userId) && isValidId(caseStudyId) && isValidOwnerPath(userId);
+        allow list: if isValidId(userId) && isValidOwnerPath(userId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwnerPath(userId) &&
+          isValidId(userId) &&
+          isValidId(caseStudyId) &&
+          isValidSavedCaseStudy(incoming(), caseStudyId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+
+        allow update: if isVerifiedOwnerPath(userId) &&
+          isValidId(userId) &&
+          isValidId(caseStudyId) &&
+          isValidSavedCaseStudy(incoming(), caseStudyId, userId) &&
+          incoming().caseStudyId == existing().caseStudyId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'notes', 'updatedAt']) &&
+          hasValidParentUser(userId);
+
+        allow delete: if isVerifiedOwnerPath(userId) &&
+          isValidId(userId) &&
+          isValidId(caseStudyId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+      }
+
+      // ---- /users/{userId}/enquiries/{enquiryId} (Append-only summaries) ----
+      match /enquiries/{enquiryId} {
+        allow get: if isValidId(userId) && isValidId(enquiryId) && isValidOwnerPath(userId);
+        allow list: if isValidId(userId) && isValidOwnerPath(userId) &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwnerPath(userId) &&
+          isValidId(userId) &&
+          isValidId(enquiryId) &&
+          isValidUserEnquiry(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          hasValidParentUser(userId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

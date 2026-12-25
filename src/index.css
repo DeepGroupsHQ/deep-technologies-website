@@ -1,0 +1,229 @@
+@import "tailwindcss";
+
+@theme {
+  --color-midnight: #020817;
+  --color-abyss: #010611;
+  --color-logo-navy: #070b14;
+  --color-surface: #061024;
+  --color-surface-elevated: #0a162e;
+  --color-electric: #168bff;
+  --color-cyan-accent: #21c5e8;
+  --color-platinum: #c8d2df;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #010611;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: #010611;
+    color: #ffffff;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background-color: rgba(22, 139, 255, 0.28);
+    color: #ffffff;
+  }
+}
+
+/* Custom hairline metallic surfaces & subtle dark ambient architecture */
+.surface-card {
+  background: linear-gradient(180deg, rgba(10, 22, 46, 0.62) 0%, rgba(4, 11, 26, 0.78) 100%);
+  border: 1px solid rgba(200, 210, 223, 0.13);
+}
+
+.surface-card-interactive {
+  background: linear-gradient(180deg, rgba(10, 22, 46, 0.62) 0%, rgba(4, 11, 26, 0.78) 100%);
+  border: 1px solid rgba(200, 210, 223, 0.13);
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-card-interactive:hover {
+  border-color: rgba(33, 197, 232, 0.4);
+  background: linear-gradient(180deg, rgba(13, 28, 56, 0.72) 0%, rgba(5, 14, 32, 0.85) 100%);
+}
+
+.grid-field {
+  background-image:
+    linear-gradient(to right, rgba(200, 210, 223, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 210, 223, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.platinum-divider {
+  border-color: rgba(200, 210, 223, 0.12);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #010611;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 210, 223, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(22, 139, 255, 0.5);
+}
+
+/* Optional Light Mode Theme — crisp corporate slate & white with Midnight Navy ink */
+html[data-theme='light'] {
+  background-color: #f4f7fb;
+  color: #0a162e;
+  color-scheme: light;
+}
+
+html[data-theme='light'] body {
+  background-color: #f4f7fb;
+  color: #0a162e;
+}
+
+html[data-theme='light'] main,
+html[data-theme='light'] header,
+html[data-theme='light'] footer {
+  color: #0a162e;
+}
+
+html[data-theme='light'] header {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(10, 22, 46, 0.1) !important;
+}
+
+html[data-theme='light'] footer {
+  background-color: #eaf0f8 !important;
+  border-color: rgba(10, 22, 46, 0.1) !important;
+}
+
+html[data-theme='light'] main .bg-\[\#010611\],
+html[data-theme='light'] main .bg-\[\#020817\],
+html[data-theme='light'] main .bg-\[\#030a18\],
+html[data-theme='light'] main .bg-\[\#030b1c\],
+html[data-theme='light'] main .bg-\[\#030916\],
+html[data-theme='light'] main .bg-\[\#040c1d\],
+html[data-theme='light'] main .bg-\[\#040d1e\]\/75,
+html[data-theme='light'] main .bg-\[\#050f22\],
+html[data-theme='light'] main .bg-\[\#050f22\]\/70,
+html[data-theme='light'] main .bg-\[\#061024\],
+html[data-theme='light'] main .bg-\[\#061024\]\/70,
+html[data-theme='light'] main .bg-\[\#061229\],
+html[data-theme='light'] main .bg-\[\#061229\]\/75,
+html[data-theme='light'] main .bg-\[\#061329\]\/80,
+html[data-theme='light'] main .bg-\[\#06142a\],
+html[data-theme='light'] main .bg-\[\#06152c\],
+html[data-theme='light'] main .bg-\[\#07152e\]\/75,
+html[data-theme='light'] main .bg-\[\#07152e\]\/80,
+html[data-theme='light'] main .bg-\[\#071630\]\/80,
+html[data-theme='light'] header nav[aria-label='Mobile navigation'] {
+  background-color: #ffffff !important;
+}
+
+html[data-theme='light'] main > section,
+html[data-theme='light'] main > div > section:nth-child(even) {
+  background-color: #f4f7fb !important;
+}
+
+html[data-theme='light'] main .text-white,
+html[data-theme='light'] header .text-white,
+html[data-theme='light'] footer .text-white {
+  color: #0a162e !important;
+}
+
+html[data-theme='light'] main .bg-\[\#168BFF\],
+html[data-theme='light'] header .bg-\[\#168BFF\],
+html[data-theme='light'] main .bg-\[\#168BFF\] span,
+html[data-theme='light'] header .bg-\[\#168BFF\] span,
+html[data-theme='light'] .bg-\[\#168BFF\].text-white,
+html[data-theme='light'] a.bg-\[\#168BFF\],
+html[data-theme='light'] button.bg-\[\#168BFF\] {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] main .text-\[\#C8D2DF\],
+html[data-theme='light'] main [class*='text-[#C8D2DF]/'],
+html[data-theme='light'] header [class*='text-[#C8D2DF]'],
+html[data-theme='light'] footer [class*='text-[#C8D2DF]'] {
+  color: #3a4c68 !important;
+}
+
+html[data-theme='light'] main .text-\[\#21C5E8\],
+html[data-theme='light'] main .text-\[\#21C5E8\]\/90,
+html[data-theme='light'] header .text-\[\#21C5E8\],
+html[data-theme='light'] footer .text-\[\#21C5E8\],
+html[data-theme='light'] footer .text-\[\#21C5E8\]\/90 {
+  color: #0d69d8 !important;
+}
+
+html[data-theme='light'] main [class*='border-[#C8D2DF]/'],
+html[data-theme='light'] header [class*='border-[#C8D2DF]/'],
+html[data-theme='light'] footer [class*='border-[#C8D2DF]/'] {
+  border-color: rgba(10, 22, 46, 0.14) !important;
+}
+
+html[data-theme='light'] .surface-card,
+html[data-theme='light'] .surface-card-interactive {
+  background: #ffffff;
+  border-color: rgba(10, 22, 46, 0.12);
+  box-shadow: 0 10px 30px -18px rgba(10, 22, 46, 0.18);
+}
+
+html[data-theme='light'] .surface-card-interactive:hover {
+  background: #ffffff;
+  border-color: rgba(22, 139, 255, 0.45);
+}
+
+html[data-theme='light'] main option.bg-\[\#030916\] {
+  background-color: #ffffff;
+  color: #0a162e;
+}
+
+/* Keep Intro Overlay & Device preview dark screen legible */
+html[data-theme='light'] [aria-label='DEEP TECHNOLOGIES logo intro'] .text-white {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] ::-webkit-scrollbar-track {
+  background: #eaf0f8;
+}
+
+html[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: rgba(10, 22, 46, 0.22);
+}
+
