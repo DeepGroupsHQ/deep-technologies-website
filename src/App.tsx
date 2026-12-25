@@ -1,7 +1,7 @@
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IntroOverlay } from './components/IntroOverlay';
 import { Layout } from './components/Layout';
@@ -107,11 +107,11 @@ function AppShell() {
             />
             <Route
               path="/services/web-application"
-              element={<ServiceDetailPage slug="web-application" />}
+              element={<Navigate to="/services" replace />}
             />
             <Route
               path="/services/custom-website"
-              element={<ServiceDetailPage slug="custom-website" />}
+              element={<Navigate to="/services" replace />}
             />
             <Route
               path="/services/website-redesign"

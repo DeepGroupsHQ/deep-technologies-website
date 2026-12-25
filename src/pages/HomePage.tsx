@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Code2, Globe, MessageCircle, RefreshCw, ShoppingBag } from 'lucide-react';
+import { ArrowRight, Check, MessageCircle } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { DeliveryTimelineSection } from '../components/DeliveryTimelineSection';
@@ -6,69 +6,11 @@ import { DevicePreviewMockup } from '../components/DevicePreviewMockup';
 import { PageTransition, RevealBlock } from '../components/MotionPrimitives';
 import { HeroParticleNetwork } from '../components/ParticleNetwork';
 import { ProjectVisual } from '../components/ProjectVisual';
+import { ServiceIcon } from '../components/ServiceIcon';
 import { useSiteContent } from '../contexts/SiteContentContext';
-import { BRAND, PROJECTS, STANDARD_PACKAGE } from '../data/siteData';
+import { BRAND, PROJECTS, SERVICES, STANDARD_PACKAGE } from '../data/siteData';
 import { usePageSEO } from '../hooks/usePageSEO';
 import { buildWhatsAppUrl } from '../lib/whatsapp';
-
-const SERVICE_GROUPS = [
-  {
-    id: 'business-corporate',
-    icon: Globe,
-    title: 'Business & Corporate Websites',
-    price: 'From ₹9,999',
-    description:
-      'Clean, responsive company websites designed to present your brand clearly and convert visitors into enquiries.',
-    deliverables: [
-      'Up to 5–10 structured pages',
-      'Mobile-first responsive layout',
-      'Enquiry form & WhatsApp integration',
-    ],
-    enquiryLabel: 'Business Website',
-  },
-  {
-    id: 'ecommerce-landing',
-    icon: ShoppingBag,
-    title: 'E-Commerce & Landing Pages',
-    price: 'From ₹2,999',
-    description:
-      'Focused campaign pages, portfolios, and online stores built for fast loading and smooth customer journeys.',
-    deliverables: [
-      'High-conversion page hierarchy',
-      'Product showcase or catalog setup',
-      'SEO-ready metadata & analytics hook',
-    ],
-    enquiryLabel: 'Landing Page Development',
-  },
-  {
-    id: 'webapps-custom',
-    icon: Code2,
-    title: 'Web Applications & Custom Builds',
-    price: 'Custom quotation',
-    description:
-      'Tailored web apps, booking flows, and interactive dashboards engineered around your business requirements.',
-    deliverables: [
-      'Custom UI & backend workflows',
-      'Secure authentication & database setup',
-      'Scalable deployment configuration',
-    ],
-    enquiryLabel: 'Business Website',
-  },
-  {
-    id: 'redesign-maintenance',
-    icon: RefreshCw,
-    title: 'Redesign & Maintenance',
-    price: 'Custom quotation',
-    description:
-      'Modernize outdated websites for better speed and mobile usability, backed by dependable ongoing support.',
-    deliverables: [
-      'UI refresh & performance tuning',
-      'Responsive & accessibility fixes',
-      'Content updates & security care',
-    ],
-    enquiryLabel: 'Website Redesign',
-  },
-];
 
 const WHY_PILLARS = [
   {
@@ -211,7 +153,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* SERVICES (4 clear categories) */}
+      {/* SERVICES (7 exact services) */}
       <section className="border-t border-theme-border bg-theme-alt py-20 sm:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <RevealBlock className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -232,53 +174,56 @@ export function HomePage() {
             </Link>
           </RevealBlock>
 
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {SERVICE_GROUPS.map((group, idx) => {
-              const Icon = group.icon;
-              return (
-                <RevealBlock key={group.id} delay={idx * 0.04}>
-                  <article className="surface-card-interactive flex h-full flex-col justify-between rounded-2xl p-7">
-                    <div>
-                      <div className="flex items-start justify-between gap-4">
-                        <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-theme-accent/30 bg-theme-accent-soft text-theme-accent-text">
-                          <Icon className="h-5 w-5" aria-hidden="true" />
-                        </span>
-                        <span className="font-display text-sm font-semibold text-theme-accent-text">
-                          {group.price}
-                        </span>
-                      </div>
-                      <h3 className="mt-5 font-display text-xl font-semibold text-theme-heading">
-                        {group.title}
-                      </h3>
-                      <p className="mt-2.5 text-sm leading-relaxed text-theme-secondary">
-                        {group.description}
-                      </p>
-                      <ul className="mt-5 space-y-2 border-t border-theme-border pt-4 text-sm text-theme-primary">
-                        {group.deliverables.map((item) => (
-                          <li key={item} className="flex items-start gap-2.5">
-                            <Check
-                              className="mt-0.5 h-4 w-4 shrink-0 text-theme-accent-text"
-                              aria-hidden="true"
-                            />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {SERVICES.map((service, idx) => (
+              <RevealBlock key={service.id} delay={idx * 0.03}>
+                <article className="surface-card-interactive flex h-full flex-col justify-between rounded-2xl p-7">
+                  <div>
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-theme-accent/30 bg-theme-accent-soft text-theme-accent-text">
+                        <ServiceIcon name={service.iconName} className="h-5 w-5" />
+                      </span>
+                      <span className="font-display text-sm font-semibold text-theme-accent-text">
+                        {service.startingPrice}
+                      </span>
                     </div>
+                    <h3 className="mt-5 font-display text-xl font-semibold text-theme-heading">
+                      {service.title}
+                    </h3>
+                    <p className="mt-2.5 text-sm leading-relaxed text-theme-secondary">
+                      {service.description}
+                    </p>
+                    <ul className="mt-5 space-y-2 border-t border-theme-border pt-4 text-sm text-theme-primary">
+                      {service.features.slice(0, 3).map((item) => (
+                        <li key={item} className="flex items-start gap-2.5">
+                          <Check
+                            className="mt-0.5 h-4 w-4 shrink-0 text-theme-accent-text"
+                            aria-hidden="true"
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-                    <div className="mt-6 pt-2">
-                      <Link
-                        to={`/contact?service=${encodeURIComponent(group.enquiryLabel)}`}
-                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-theme-accent-text transition-colors hover:text-theme-heading"
-                      >
-                        <span>Enquire now</span>
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </article>
-                </RevealBlock>
-              );
-            })}
+                  <div className="mt-6 flex items-center justify-between gap-3 pt-2">
+                    <Link
+                      to={`/contact?service=${encodeURIComponent(service.title)}`}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-theme-accent-text transition-colors hover:text-theme-heading"
+                    >
+                      <span>Enquire now</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      to={`/services/${service.slug}`}
+                      className="text-xs font-medium text-theme-secondary transition-colors hover:text-theme-heading"
+                    >
+                      Details
+                    </Link>
+                  </div>
+                </article>
+              </RevealBlock>
+            ))}
           </div>
         </div>
       </section>

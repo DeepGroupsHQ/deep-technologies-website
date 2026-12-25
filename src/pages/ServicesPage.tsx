@@ -8,9 +8,9 @@ import { SERVICES, type ServiceCategory } from '../data/siteData';
 import { usePageSEO } from '../hooks/usePageSEO';
 
 const FILTER_OPTIONS: { id: ServiceCategory; label: string }[] = [
-  { id: 'all', label: 'All Services' },
+  { id: 'all', label: 'All Services (7)' },
   { id: 'websites', label: 'Websites' },
-  { id: 'applications', label: 'Web Apps & Custom' },
+  { id: 'applications', label: 'E-commerce' },
   { id: 'optimization', label: 'Redesign & Support' },
 ];
 

@@ -873,8 +873,8 @@ export function CaseStudyModal({
                     activeProject.category === 'redesign'
                       ? 'Website Redesign'
                       : activeProject.category === 'application'
-                        ? 'Web Application Development (Custom quotation)'
-                        : 'Business Website Package (₹9,999)'
+                        ? 'Corporate Website'
+                        : 'Business Website'
                   )}`}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#168BFF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#21C5E8] hover:text-[#010611]"
                 >

@@ -29,20 +29,15 @@ function mapServiceParam(raw: string): EnquiryServiceOption | null {
   if (!value) return null;
   const exact = ENQUIRY_SERVICE_OPTIONS.find((opt) => opt.toLowerCase() === value);
   if (exact) return exact;
-  if (value.includes('landing')) return 'Landing Page Development';
-  if (value.includes('resume') || value.includes('cv')) return 'Resume Website';
-  if (value.includes('portfolio')) return 'Personal Portfolio Website';
-  if (value.includes('redesign')) return 'Website Redesign';
-  if (value.includes('maintenance') || value.includes('support')) return 'Website Maintenance';
-  if (
-    value.includes('business') ||
-    value.includes('corporate') ||
-    value.includes('commerce') ||
-    value.includes('web app') ||
-    value.includes('custom')
-  ) {
-    return 'Business Website';
+  if (value.includes('corporate')) return 'Corporate Website';
+  if (value.includes('commerce')) return 'E-commerce Website';
+  if (value.includes('landing')) return 'Landing Page';
+  if (value.includes('portfolio') || value.includes('resume') || value.includes('cv')) {
+    return 'Portfolio Website';
   }
+  if (value.includes('redesign')) return 'Website Redesign';
+  if (value.includes('maintenance') || value.includes('support')) return 'Maintenance & Support';
+  if (value.includes('business')) return 'Business Website';
   return null;
 }
 

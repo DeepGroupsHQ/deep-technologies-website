@@ -102,14 +102,14 @@ const BASE_PACKAGES: EstimatorBasePackage[] = [
   },
   {
     id: 'webapp',
-    label: 'Web Application',
+    label: 'Maintenance & Support',
     price: null,
     includedPages: 6,
     minPages: 1,
     extraPageRate: 0,
-    enquiryService: 'Web Application Development (Custom quotation)',
+    enquiryService: 'Maintenance & Support',
     timeline: 'Custom schedule',
-    note: 'Portals, booking tools, or custom dashboards.',
+    note: 'Ongoing updates, fixes, and technical support.',
     includesStandardEssentials: false,
   },
 ];
@@ -189,12 +189,12 @@ function formatINR(amount: number): string {
 }
 
 function inferBudgetOption(total: number | null, pkgId: EstimatorBasePackage['id']): string {
-  if (total === null || pkgId === 'webapp') return '₹50,000+ (Web Application)';
-  if (total <= 4999) return '₹2,999 – ₹4,999 (Landing / Portfolio)';
+  if (total === null || pkgId === 'webapp') return 'Custom Quotation (Maintenance & Support)';
+  if (total <= 4999) return '₹2,999 – ₹4,999 (Landing Page / Portfolio)';
   if (total === 9999) return '₹9,999 (Business Website Package)';
-  if (total <= 24999) return '₹14,999 – ₹24,999 (Corporate / Advanced)';
-  if (total <= 50000) return '₹24,999 – ₹50,000 (E-commerce / Custom)';
-  return '₹50,000+ (Web Application)';
+  if (total <= 24999) return '₹14,999 – ₹24,999 (Corporate Website)';
+  if (total <= 50000) return '₹24,999+ (E-commerce Website)';
+  return 'Custom Quotation (Maintenance & Support)';
 }
 
 export function WebsiteCostEstimator() {
